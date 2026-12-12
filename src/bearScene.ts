@@ -363,8 +363,8 @@ function drawHead(
   const transform = new DOMMatrix().translateSelf(120 + 1.5 * align, 84 - 2.6 * align)
     .scaleSelf(1 - 0.012 * align, 1 - 0.045 * align).translateSelf(-120, -84)
     .translateSelf(
-    120 + mix(-10 * leftTurn + 3.5 * rightTurn, -1.6, rub.amount) + rub.x * 0.13 + idleDx * (1 - rub.amount),
-    145 + mix(drop, -neckLift, rub.amount) + rub.y * 0.075 + idleDy * (1 - rub.amount),
+    120 + (focusFace ? 0 : mix(-10 * leftTurn + 3.5 * rightTurn, -1.6, rub.amount)) + rub.x * 0.13 + idleDx * (1 - rub.amount),
+    145 + (focusFace ? 3 : mix(drop, -neckLift, rub.amount)) + rub.y * 0.075 + idleDy * (1 - rub.amount),
   ).rotateSelf(((angle + idleRot) * (1 - rub.amount) + rub.x * 0.00065) * 180 / Math.PI)
     .scaleSelf((1 + 0.014 * squeeze) * mix(idleScaleX, 1, rub.amount), (1 - 0.028 * squeeze) * mix(idleScaleY, 1, rub.amount))
     .translateSelf(-120, -145);
