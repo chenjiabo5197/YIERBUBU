@@ -271,24 +271,39 @@ function drawFocusBrows(ctx: CanvasRenderingContext2D): void {
 }
 
 function drawEyeRollEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  const left = x - 9.6;
+  const top = y - 6.2;
+  const width = 19.2;
+  const height = 12.4;
+  const radius = 4.8;
+
   ctx.save();
   ctx.fillStyle = '#fffefd';
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 2.5;
-  oval(ctx, x, y, 9.4, 6.4);
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, height, radius);
+  ctx.fill();
   ctx.stroke();
 
-  // 上眼睑压住眼白上半部，做出「翻白眼」那种向上翻的神态。
+  // 参考图的上眼睑是厚厚一条，底边在中间向下凹出一个小尖。
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(x, y, 9.4, 6.4, 0, 0, Math.PI * 2);
+  ctx.roundRect(left, top, width, height, radius);
   ctx.clip();
   ctx.fillStyle = ink;
-  oval(ctx, x, y - 3.6, 9.4, 5);
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 7);
+  ctx.lineTo(x + 10, y - 7);
+  ctx.lineTo(x + 10, y - 1.6);
+  ctx.quadraticCurveTo(x + 5, y - 1.6, x, y + 0.2);
+  ctx.quadraticCurveTo(x - 5, y - 1.6, x - 10, y - 1.6);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
   ctx.beginPath();
-  ctx.ellipse(x, y, 9.4, 6.4, 0, 0, Math.PI * 2);
+  ctx.roundRect(left, top, width, height, radius);
   ctx.stroke();
   ctx.restore();
 }
