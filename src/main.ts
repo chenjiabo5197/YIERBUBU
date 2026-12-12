@@ -844,13 +844,6 @@ async function startBearScene(
       endEntrance(now);
     }
     updateCharacterSwitch(now);
-    // 严肃认真 / 翻白眼一旦选中就常驻，不依赖是否在打字。
-    const steadyFaceActive = typingExpression !== 'classic';
-    const sweatMotion = steadyFaceActive ? null : sweat && {
-      elapsedMs: now - sweat.startedAt,
-      opacity: 1 - Math.min(1, Math.max(0, (now - sweat.lastPressAt - rapidKeyGapMs) / sweatFadeMs)),
-    };
-    const drawTypingLean = steadyFaceActive ? 0 : typingLean;
     let fishing = fishingMotionAt(now);
     let deskIdle = currentDeskIdleAt(now);
     if (advanceRestReminder(now)) {
@@ -862,6 +855,14 @@ async function startBearScene(
       deskIdle = currentDeskIdleAt(now);
       scheduleIdleTick(now);
     }
+    // 打字表情只在普通坐姿生效；摸鱼、喝茶、玩手机等固定动作保留自己的表情。
+    const sceneTypingExpression = deskIdle || fishing ? 'classic' : typingExpression;
+    const steadyFaceActive = sceneTypingExpression !== 'classic';
+    const sweatMotion = steadyFaceActive ? null : sweat && {
+      elapsedMs: now - sweat.startedAt,
+      opacity: 1 - Math.min(1, Math.max(0, (now - sweat.lastPressAt - rapidKeyGapMs) / sweatFadeMs)),
+    };
+    const drawTypingLean = steadyFaceActive ? 0 : typingLean;
     const amount = isFishingVisible(fishing) ? fishing.amount : 0;
     const facing = gazeKey ? keyPosition(gazeKey, workstation.devicesFacePet).facing : 'left';
     if (characterSwitch) {
@@ -913,7 +914,7 @@ async function startBearScene(
     }
     if (!fishing || amount === 0) {
       headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
-        undefined, 1, deskIdle, false, undefined, drawTypingLean, typingExpression);
+        undefined, 1, deskIdle, false, undefined, drawTypingLean, sceneTypingExpression);
       drawMouseClickEffects(ctx, mouseClickEffects, character === '一二', now, scene.width);
       return;
     }
