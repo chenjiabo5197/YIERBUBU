@@ -250,10 +250,22 @@ function drawRubbingPaw(ctx: CanvasRenderingContext2D, rub: HeadRubMotion, chara
 }
 
 function drawFocusEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  oval(ctx, x, y, 5.8, 6.4);
+  oval(ctx, x, y, 6.6, 7.2);
+}
+
+function drawFocusBrows(ctx: CanvasRenderingContext2D): void {
   ctx.save();
-  ctx.fillStyle = '#fffefd';
-  oval(ctx, x - 1.6, y - 2.1, 1.9, 2.2);
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = ink;
+  ctx.beginPath();
+  ctx.moveTo(74, 96.5);
+  ctx.lineTo(82.5, 99.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(139.5, 99.5);
+  ctx.lineTo(148, 96.5);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -403,12 +415,14 @@ function drawHead(
   const rightBlush = centered ? { x: 171.5, y: 129.5 + blushDrop } : {
     x: mix(155.5 + idleBlushX - bobaBlushIn * 0.7, 144, rub.amount), y: mix(130.5 + blushDrop, 117, rub.amount) + rubFaceY,
   };
+  const blushRx = focusFace ? 20 : centered ? 14.5 : 14.2;
+  const blushRy = focusFace ? 19 : centered ? 14.7 : 14.8;
   oval(ctx, mix(leftBlush.x, mirrored ? 82 : 65, gather) - 7 * align,
     mix(leftBlush.y, mirrored ? 124 : 112, gather) - 0.5 * align,
-    centered ? 14.5 : 14.2, centered ? 14.7 : 14.8, centered ? 0 : -0.19);
+    blushRx, blushRy, centered ? 0 : -0.19);
   oval(ctx, mix(rightBlush.x, mirrored ? 179 : 162, gather) - 7 * align,
     mix(rightBlush.y, mirrored ? 112 : 124, gather) + 3 * align,
-    centered ? 14.5 : 14.7, centered ? 14.7 : 14.6);
+    focusFace ? 20 : centered ? 14.5 : 14.7, blushRy);
   ctx.restore();
   if (isBubu) {
     ctx.save();
@@ -472,6 +486,7 @@ function drawHead(
     } else if (focusFace) {
       drawFocusEye(ctx, 84.5, centered ? 109 : 108.5);
       drawFocusEye(ctx, 137.5, centered ? 109 : 109.5);
+      drawFocusBrows(ctx);
     } else {
       oval(ctx, 84.5, centered ? 109 : 108.5, centered ? 7 : 6.9, 7.2);
       oval(ctx, 137.5, centered ? 109 : 109.5, centered ? 7 : 7.1, 7.2);
