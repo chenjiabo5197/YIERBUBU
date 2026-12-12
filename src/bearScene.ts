@@ -286,19 +286,14 @@ function drawEyeRollEye(ctx: CanvasRenderingContext2D, x: number, y: number): vo
   ctx.fill();
   ctx.stroke();
 
-  // 参考图的上眼睑是厚厚一条，底边在中间向下凹出一个小尖。
+  // 黑色眼球是上方一个圆，被眼眶裁掉顶部；不要铺满整个眼眶宽度。
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(left, top, width, height, radius);
   ctx.clip();
   ctx.fillStyle = ink;
   ctx.beginPath();
-  ctx.moveTo(x - 10, y - 7);
-  ctx.lineTo(x + 10, y - 7);
-  ctx.lineTo(x + 10, y - 3.6);
-  ctx.quadraticCurveTo(x + 5, y - 3.6, x, y - 1.6);
-  ctx.quadraticCurveTo(x - 5, y - 3.6, x - 10, y - 3.6);
-  ctx.closePath();
+  ctx.ellipse(x, y - 4.4, 6.8, 3.8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
