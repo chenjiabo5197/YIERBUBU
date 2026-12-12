@@ -1704,7 +1704,22 @@ async function startBearScene(
       }
       setProjectionEnabled(payload.keyProjection);
       if (isTypingExpression(payload.typingExpression)) {
-        typingExpression = payload.typingExpression;
+        const nextExpression = payload.typingExpression;
+        if (nextExpression !== typingExpression) {
+          typingExpression = nextExpression;
+          // 切换表情时复用已有的「从键盘下面出来」入场动画：
+          // 先把新表情设为最终状态，再让桌宠重新钻出来，动画结束后就是新表情。
+          if (!isHidden() && exitStartedAt === null && !characterSwitch) {
+            wakeFromIdle(true);
+            stopHeadRub();
+            stopCheekPinch(true);
+            clearKeyProjections();
+            clearMouseClickEffects();
+            entranceStartedAt = performance.now();
+            updateSceneLabel();
+            render();
+          }
+        }
         scheduleMotion();
       }
       selectCharacter(payload.character);
