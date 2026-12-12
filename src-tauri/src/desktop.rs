@@ -76,6 +76,14 @@ pub enum UpdateMode {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub enum TypingExpression {
+    #[default]
+    Classic,
+    Focus,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 enum RestReminderCondition {
     #[default]
     NoFishing,
@@ -110,6 +118,7 @@ struct Preferences {
     key_projection: bool,
     devices_face_pet: bool,
     keyboard_layout: KeyboardLayout,
+    typing_expression: TypingExpression,
     update_mode: UpdateMode,
     rest_reminder: RestReminder,
 }
@@ -124,6 +133,7 @@ impl Default for Preferences {
             key_projection: false,
             devices_face_pet: false,
             keyboard_layout: KeyboardLayout::default(),
+            typing_expression: TypingExpression::default(),
             update_mode: UpdateMode::Manual,
             rest_reminder: RestReminder::default(),
         }
@@ -140,6 +150,7 @@ pub enum PreferenceChange {
     KeyProjection(bool),
     DevicesFacePet(bool),
     KeyboardLayout(KeyboardLayout),
+    TypingExpression(TypingExpression),
     UpdateMode(UpdateMode),
     RestReminder(RestReminder),
     #[cfg(target_os = "macos")]
@@ -542,6 +553,7 @@ pub fn set_pet_preference(
         PreferenceChange::KeyProjection(value) => file.saved.preferences.key_projection = value,
         PreferenceChange::DevicesFacePet(value) => file.saved.preferences.devices_face_pet = value,
         PreferenceChange::KeyboardLayout(value) => file.saved.preferences.keyboard_layout = value,
+        PreferenceChange::TypingExpression(value) => file.saved.preferences.typing_expression = value,
         PreferenceChange::UpdateMode(value) => file.saved.preferences.update_mode = value,
         PreferenceChange::RestReminder(value) => {
             if value.minutes == 0 {

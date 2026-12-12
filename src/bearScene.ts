@@ -17,6 +17,8 @@ import { drawNosePickEye, drawNosePickMouth, drawNosePickPaw } from './nosePick'
 import { drawNoodleCupAndArms, drawNoodleEye, drawNoodleTorso } from './noodle';
 import { drawDrumstickOverlay } from './drumstick';
 
+export type TypingExpression = 'classic' | 'focus';
+
 export const scene = { width: 600, height: 500 };
 
 export const ink = '#48241c';
@@ -247,6 +249,14 @@ function drawRubbingPaw(ctx: CanvasRenderingContext2D, rub: HeadRubMotion, chara
   ctx.restore();
 }
 
+function drawFocusEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  oval(ctx, x, y, 5.8, 6.4);
+  ctx.save();
+  ctx.fillStyle = '#fffefd';
+  oval(ctx, x - 1.6, y - 2.1, 1.9, 2.2);
+  ctx.restore();
+}
+
 function drawSweatDrop(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, opacity: number): void {
   ctx.save();
   ctx.translate(x, y);
@@ -295,7 +305,7 @@ function drawHead(
   ctx: CanvasRenderingContext2D, left: PawPose, right: PawPose | null,
   bothExtended: number, neckLift: number, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, bodyPaths: readonly Path2D[] | undefined, gather = 0, align = 0,
-  deskIdle?: BearIdlePose | null, gazeOffset?: Point,
+  deskIdle?: BearIdlePose | null, gazeOffset?: Point, focusFace = false,
 ): HeadRenderResult {
   const rightReach = right?.reach ?? 0;
   const rightTurn = rightReach * (right?.headTurn ?? 0);
@@ -459,6 +469,9 @@ function drawHead(
     } else if (eatPose) {
       drawNoodleEye(ctx, 84.5, centered ? 109 : 108.5, eatPose.blink);
       drawNoodleEye(ctx, 137.5, centered ? 109 : 109.5, eatPose.blink);
+    } else if (focusFace) {
+      drawFocusEye(ctx, 84.5, centered ? 109 : 108.5);
+      drawFocusEye(ctx, 137.5, centered ? 109 : 109.5);
     } else {
       oval(ctx, 84.5, centered ? 109 : 108.5, centered ? 7 : 6.9, 7.2);
       oval(ctx, 137.5, centered ? 109 : 109.5, centered ? 7 : 7.1, 7.2);
@@ -812,7 +825,7 @@ export function drawBearScene(
   ctx: CanvasRenderingContext2D, leftMotion: PawMotion | null, rightMotion: PawMotion | null,
   workstation: Workstation, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, chair?: ChairMotion, workstationOpacity = 1, deskIdle?: BearIdlePose | null,
-  characterOnly = false, gazeOffset?: Point, typingLean = 0,
+  characterOnly = false, gazeOffset?: Point, typingLean = 0, focusFace = false,
 ): HeadHitArea {
   const { mouse } = workstation;
   const seatBlend = chair?.seatBlend ?? 0;
@@ -1013,7 +1026,7 @@ export function drawBearScene(
     ctx.restore();
   }
   const head = drawHead(ctx, left, right, bothExtended, neckLift, character, headFacing, rub, sweat, bodyPaths,
-    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset);
+    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset, focusFace);
   ctx.restore();
   if (nosePick) {
     ctx.save();

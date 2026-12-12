@@ -1,4 +1,4 @@
-import type { Character } from './bearScene';
+import type { Character, TypingExpression } from './bearScene';
 import type { KeyboardLayout } from './keyboard';
 
 interface PetWindow {
@@ -6,6 +6,12 @@ interface PetWindow {
 }
 
 export type UpdateMode = 'manual' | 'auto';
+
+export type { TypingExpression } from './bearScene';
+
+export function isTypingExpression(value: string): value is TypingExpression {
+  return value === 'classic' || value === 'focus';
+}
 
 export interface RestReminderPreferences {
   enabled: boolean;
@@ -27,6 +33,7 @@ export interface PetPreferences {
   keyProjection: boolean;
   devicesFacePet: boolean;
   keyboardLayout: KeyboardLayout;
+  typingExpression: TypingExpression;
   updateMode: UpdateMode;
   restReminder: RestReminderPreferences;
 }

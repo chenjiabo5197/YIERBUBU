@@ -11,7 +11,9 @@ import {
   type PetSettings,
   type PreferenceChange,
   type RestReminderPreferences,
+  type TypingExpression,
   type UpdateMode,
+  isTypingExpression,
 } from './desktopApi';
 import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
 
@@ -30,6 +32,7 @@ const ranges = (['scale', 'opacity'] as const).map((kind) => ({
 }));
 const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direction')!;
 const keyboardLayout = document.querySelector<HTMLSelectElement>('#keyboard-layout')!;
+const typingExpression = document.querySelector<HTMLSelectElement>('#typing-expression')!;
 const autostartInput = document.querySelector<HTMLInputElement>('#autostart')!;
 const autostartGameModeRow = document.querySelector<HTMLDivElement>('#autostart-game-mode-row')!;
 const autostartGameModeInput = document.querySelector<HTMLInputElement>('#autostart-game-mode')!;
@@ -174,6 +177,8 @@ function displayPreferences(preferences: PetPreferences, overFullscreen?: boolea
   deviceDirection.value = String(preferences.devicesFacePet);
   keyboardLayout.value = isKeyboardLayout(preferences.keyboardLayout)
     ? preferences.keyboardLayout : defaultKeyboardLayout;
+  typingExpression.value = isTypingExpression(preferences.typingExpression)
+    ? preferences.typingExpression : 'classic';
   updateModeSelect.value = isUpdateMode(preferences.updateMode) ? preferences.updateMode : 'manual';
   macosOverFullscreen.hidden = overFullscreen === undefined;
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')) {
@@ -304,6 +309,9 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
   if (input === deviceDirection) return { kind: 'devicesFacePet', value: deviceDirection.value === 'true' };
   if (input === keyboardLayout && isKeyboardLayout(keyboardLayout.value)) {
     return { kind: 'keyboardLayout', value: keyboardLayout.value };
+  }
+  if (input === typingExpression && isTypingExpression(typingExpression.value)) {
+    return { kind: 'typingExpression', value: typingExpression.value };
   }
   if (!(input instanceof HTMLInputElement)) return;
   switch (input.name) {

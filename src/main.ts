@@ -34,7 +34,7 @@ import {
   addCanvasKeyProjection, clearCanvasKeyProjections, clearDomKeyProjections, drawCanvasKeyProjections,
   showKeyProjection, type CanvasKeyProjection,
 } from './keyProjection';
-import { defaultRestReminder, tauri, type PassThroughCursor, type PetPreferences, type PetSettings } from './desktopApi';
+import { defaultRestReminder, isTypingExpression, tauri, type PassThroughCursor, type PetPreferences, type PetSettings, type TypingExpression } from './desktopApi';
 import {
   drawRestReminderButton, drawRestReminderTitle, positionRestReminderButton, restReminderButtonDelayMs,
   restReminderResponseMs, restReminderSceneOffset, restReminderTitleFrameMs,
@@ -51,6 +51,7 @@ const windowDragThreshold = 4;
 const rapidKeyGapMs = 300;
 const sweatDelayMs = 3_000;
 const sweatFadeMs = 240;
+const focusTypingWindowMs = 900;
 const fishingExitMs = 1_340;
 const fishingCycleStartMs = fishingEnterMs * fishingHandoff;
 const fishingEntryOffsetMs = 62;
@@ -293,6 +294,7 @@ async function startBearScene(
   let nativeFramePending = false;
   let nativeFrameDirty = false;
   let projectionEnabled = projectionControl.checked;
+  let typingExpression: TypingExpression = 'classic';
   let restPreferences = defaultRestReminder;
   const depths = new Map<KeyPlacement, number>();
   const initialLayout: KeyboardLayout = layoutControl && isKeyboardLayout(layoutControl.value)
@@ -371,6 +373,9 @@ async function startBearScene(
       }
       character = settings.preferences.character;
       projectionEnabled = settings.preferences.keyProjection;
+      if (isTypingExpression(settings.preferences.typingExpression)) {
+        typingExpression = settings.preferences.typingExpression;
+      }
       restPreferences = settings.preferences.restReminder ?? defaultRestReminder;
       workstation.devicesFacePet = settings.preferences.devicesFacePet;
       passThroughCursor = settings.passThroughCursor ?? null;
@@ -439,6 +444,7 @@ async function startBearScene(
   let lastKeyPressAt = -Infinity;
   let sweat: { startedAt: number; lastPressAt: number } | null = null;
   let sweatIdleTimer: number | undefined;
+  let focusFaceTimer: number | undefined;
   let lastActivityAt = performance.now();
   let activeIdle: { kind: IdleKind; startedAt: number; manual?: boolean } | null = null;
   let idleExit: IdleExit | null = null;
@@ -840,10 +846,12 @@ async function startBearScene(
       endEntrance(now);
     }
     updateCharacterSwitch(now);
-    const sweatMotion = sweat && {
+    const typingFaceActive = typingExpression === 'focus' && now - lastKeyPressAt <= focusTypingWindowMs;
+    const sweatMotion = typingFaceActive ? null : sweat && {
       elapsedMs: now - sweat.startedAt,
       opacity: 1 - Math.min(1, Math.max(0, (now - sweat.lastPressAt - rapidKeyGapMs) / sweatFadeMs)),
     };
+    const drawTypingLean = typingFaceActive ? 0 : typingLean;
     let fishing = fishingMotionAt(now);
     let deskIdle = currentDeskIdleAt(now);
     if (advanceRestReminder(now)) {
@@ -906,7 +914,7 @@ async function startBearScene(
     }
     if (!fishing || amount === 0) {
       headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
-        undefined, 1, deskIdle, false, undefined, typingLean);
+        undefined, 1, deskIdle, false, undefined, drawTypingLean, typingFaceActive);
       drawMouseClickEffects(ctx, mouseClickEffects, character === '一二', now, scene.width);
       return;
     }
@@ -1284,6 +1292,8 @@ async function startBearScene(
   function clearSweat(): void {
     window.clearTimeout(sweatIdleTimer);
     sweatIdleTimer = undefined;
+    window.clearTimeout(focusFaceTimer);
+    focusFaceTimer = undefined;
     sweat = null;
   }
 
@@ -1291,6 +1301,8 @@ async function startBearScene(
     const now = performance.now();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
+    window.clearTimeout(focusFaceTimer);
+    focusFaceTimer = window.setTimeout(() => scheduleMotion(), focusTypingWindowMs + 40);
     if (now - typingStartedAt <= sweatDelayMs) return;
 
     sweat = { startedAt: sweat?.startedAt ?? now, lastPressAt: now };
@@ -1696,6 +1708,10 @@ async function startBearScene(
         setKeyboardLayout(payload.keyboardLayout);
       }
       setProjectionEnabled(payload.keyProjection);
+      if (isTypingExpression(payload.typingExpression)) {
+        typingExpression = payload.typingExpression;
+        scheduleMotion();
+      }
       selectCharacter(payload.character);
       setRestPreferences(payload.restReminder);
     });
