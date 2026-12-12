@@ -17,7 +17,7 @@ import { drawNosePickEye, drawNosePickMouth, drawNosePickPaw } from './nosePick'
 import { drawNoodleCupAndArms, drawNoodleEye, drawNoodleTorso } from './noodle';
 import { drawDrumstickOverlay } from './drumstick';
 
-export type TypingExpression = 'classic' | 'focus';
+export type TypingExpression = 'classic' | 'focus' | 'eyeRoll';
 
 export const scene = { width: 600, height: 500 };
 
@@ -162,6 +162,7 @@ export const collar = new Path2D(`
 export const smile = new Path2D(`
   M 103 113 C 104 117 109 117 111 113 C 113 117 118 117 119 113
 `);
+const eyeRollMouth = new Path2D('M 106.5 116 Q 111 117.2 115.5 116');
 const nearEarX = 173;
 const nearEarTilt = 0.35;
 const earFurRadiusX = 13;
@@ -269,6 +270,29 @@ function drawFocusBrows(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+function drawEyeRollEye(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.fillStyle = '#fffefd';
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.5;
+  oval(ctx, x, y, 9.4, 6.4);
+  ctx.stroke();
+
+  // 上眼睑压住眼白上半部，做出「翻白眼」那种向上翻的神态。
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, 9.4, 6.4, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = ink;
+  oval(ctx, x, y - 3.6, 9.4, 5);
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.ellipse(x, y, 9.4, 6.4, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSweatDrop(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, opacity: number): void {
   ctx.save();
   ctx.translate(x, y);
@@ -317,8 +341,11 @@ function drawHead(
   ctx: CanvasRenderingContext2D, left: PawPose, right: PawPose | null,
   bothExtended: number, neckLift: number, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, bodyPaths: readonly Path2D[] | undefined, gather = 0, align = 0,
-  deskIdle?: BearIdlePose | null, gazeOffset?: Point, focusFace = false,
+  deskIdle?: BearIdlePose | null, gazeOffset?: Point, typingExpression: TypingExpression = 'classic',
 ): HeadRenderResult {
+  const steadyFace = typingExpression !== 'classic';
+  const focusFace = typingExpression === 'focus';
+  const eyeRollFace = typingExpression === 'eyeRoll';
   const rightReach = right?.reach ?? 0;
   const rightTurn = rightReach * (right?.headTurn ?? 0);
   const rightDip = rightReach * mix(0.22, 0.78, right?.headDip ?? 0);
@@ -336,11 +363,11 @@ function drawHead(
   // 双爪伸出时由躯干撑高颈部。触键时头仍然会跟着按键深度轻点。
   const pairedNod = 1 + 1.4 * Math.max(left.forwardReach, rightForward) + 0.8 * Math.max(left.pressDepth, rightPress);
   const keyNod = lookingDown ? 2 * Math.max(leftKeyReach, rightReach) : 0;
-  // 专注表情下头部完全静止：不随按键点头/侧转，只有爪子在动。
-  const drop = focusFace ? 3 - neckLift
+  // 严肃认真 / 翻白眼表情下头部完全静止：不随按键点头/侧转，只有爪子在动。
+  const drop = steadyFace ? 3 - neckLift
     : mix(headDrop + lean + pressDrop, pairedNod, bothExtended) - neckLift + keyNod;
   // 右爪敲近键时只轻点头，越往外够才略微侧转，颈部仍贴着身体。
-  const angle = focusFace ? 0
+  const angle = steadyFace ? 0
     : -0.035 * leftTurn - 0.018 * leftPress + 0.021 * rightTurn + 0.005 * rightPress * (right?.headTurn ?? 0);
   const squeeze = rub.amount * clamp(0.30 + rub.y / 115, 0, 1);
 
@@ -363,8 +390,8 @@ function drawHead(
   const transform = new DOMMatrix().translateSelf(120 + 1.5 * align, 84 - 2.6 * align)
     .scaleSelf(1 - 0.012 * align, 1 - 0.045 * align).translateSelf(-120, -84)
     .translateSelf(
-    120 + (focusFace ? 0 : mix(-10 * leftTurn + 3.5 * rightTurn, -1.6, rub.amount)) + rub.x * 0.13 + idleDx * (1 - rub.amount),
-    145 + (focusFace ? 3 : mix(drop, -neckLift, rub.amount)) + rub.y * 0.075 + idleDy * (1 - rub.amount),
+    120 + (steadyFace ? 0 : mix(-10 * leftTurn + 3.5 * rightTurn, -1.6, rub.amount)) + rub.x * 0.13 + idleDx * (1 - rub.amount),
+    145 + (steadyFace ? 3 : mix(drop, -neckLift, rub.amount)) + rub.y * 0.075 + idleDy * (1 - rub.amount),
   ).rotateSelf(((angle + idleRot) * (1 - rub.amount) + rub.x * 0.00065) * 180 / Math.PI)
     .scaleSelf((1 + 0.014 * squeeze) * mix(idleScaleX, 1, rub.amount), (1 - 0.028 * squeeze) * mix(idleScaleY, 1, rub.amount))
     .translateSelf(-120, -145);
@@ -418,14 +445,14 @@ function drawHead(
   const rightBlush = centered ? { x: 171.5, y: 129.5 + blushDrop } : {
     x: mix(155.5 + idleBlushX - bobaBlushIn * 0.7, 144, rub.amount), y: mix(130.5 + blushDrop, 117, rub.amount) + rubFaceY,
   };
-  const blushRx = focusFace ? 20 : centered ? 14.5 : 14.2;
-  const blushRy = focusFace ? 19 : centered ? 14.7 : 14.8;
+  const blushRx = steadyFace ? 20 : centered ? 14.5 : 14.2;
+  const blushRy = steadyFace ? 19 : centered ? 14.7 : 14.8;
   oval(ctx, mix(leftBlush.x, mirrored ? 82 : 65, gather) - 7 * align,
     mix(leftBlush.y, mirrored ? 124 : 112, gather) - 0.5 * align,
     blushRx, blushRy, centered ? 0 : -0.19);
   oval(ctx, mix(rightBlush.x, mirrored ? 179 : 162, gather) - 7 * align,
     mix(rightBlush.y, mirrored ? 112 : 124, gather) + 3 * align,
-    focusFace ? 20 : centered ? 14.5 : 14.7, blushRy);
+    steadyFace ? 20 : centered ? 14.5 : 14.7, blushRy);
   ctx.restore();
   if (isBubu) {
     ctx.save();
@@ -457,8 +484,8 @@ function drawHead(
   if (rub.amount < 1) {
     ctx.save();
     ctx.globalAlpha *= 1 - rub.amount;
-    const baseGazeX = focusFace ? 11 : centered ? 11 : -2 * leftTurn - 0.7 * left.mouseReach + 1.2 * rightTurn;
-    const baseGazeY = focusFace ? 6 : 2.5 * dip + (lookingDown ? 6 : 0);
+    const baseGazeX = steadyFace ? 11 : centered ? 11 : -2 * leftTurn - 0.7 * left.mouseReach + 1.2 * rightTurn;
+    const baseGazeY = steadyFace ? 6 : 2.5 * dip + (lookingDown ? 6 : 0);
     const gazeX = baseGazeX + (phone?.gazeX ?? 0) + (gazeOffset?.x ?? 0);
     const gazeY = baseGazeY + (phone?.gazeY ?? sleep?.gazeY ?? 0) + (gazeOffset?.y ?? 0);
     ctx.translate(mix(gazeX, mirrored ? 20 : 4, gather) - 7 * align, mix(gazeY, -7, gather) - align);
@@ -490,6 +517,9 @@ function drawHead(
       drawFocusEye(ctx, 84.5, centered ? 109 : 108.5);
       drawFocusEye(ctx, 137.5, centered ? 109 : 109.5);
       drawFocusBrows(ctx);
+    } else if (eyeRollFace) {
+      drawEyeRollEye(ctx, 84.5, centered ? 109 : 108.5);
+      drawEyeRollEye(ctx, 137.5, centered ? 109 : 109.5);
     } else {
       oval(ctx, 84.5, centered ? 109 : 108.5, centered ? 7 : 6.9, 7.2);
       oval(ctx, 137.5, centered ? 109 : 109.5, centered ? 7 : 7.1, 7.2);
@@ -509,6 +539,8 @@ function drawHead(
       drawSleepMouth(ctx, sleep.sleepMouth, sleep.mouthScale);
     } else if (tea) {
       drawTeaMouth(ctx, tea.mouthMode, tea.mouthBlend, smile);
+    } else if (eyeRollFace) {
+      ctx.stroke(eyeRollMouth);
     } else if ((!boba || boba.mouthLatch < 0.5) && (!eatPose || eatPose.mouthLatch < 0.45)) {
       ctx.stroke(smile);
     }
@@ -843,8 +875,9 @@ export function drawBearScene(
   ctx: CanvasRenderingContext2D, leftMotion: PawMotion | null, rightMotion: PawMotion | null,
   workstation: Workstation, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, chair?: ChairMotion, workstationOpacity = 1, deskIdle?: BearIdlePose | null,
-  characterOnly = false, gazeOffset?: Point, typingLean = 0, focusFace = false,
+  characterOnly = false, gazeOffset?: Point, typingLean = 0, typingExpression: TypingExpression = 'classic',
 ): HeadHitArea {
+  const steadyFace = typingExpression !== 'classic';
   const { mouse } = workstation;
   const seatBlend = chair?.seatBlend ?? 0;
   const phone = deskIdle?.kind === 'phone' ? deskIdle.pose : null;
@@ -859,10 +892,10 @@ export function drawBearScene(
   const leftReach = smoothStep(leftMotion?.swing ?? 0) * pawFree;
   // 抠鼻的爪子收回来时，画面右侧的爪子才逐渐接过按键。
   const rightReach = smoothStep(rightMotion?.swing ?? 0) * pawFree * (1 - (nosePick?.lift ?? 0));
-  const mouseReach = focusFace ? 0 : leftReach * (leftMotion?.mouseGrip ?? 0);
+  const mouseReach = steadyFace ? 0 : leftReach * (leftMotion?.mouseGrip ?? 0);
   const leftKeyReach = leftReach - mouseReach;
   const bothExtended = smoothStep(Math.min(leftKeyReach, rightReach) / 0.86);
-  const neckLift = focusFace ? 0 : 5 * bothExtended;
+  const neckLift = steadyFace ? 0 : 5 * bothExtended;
 
   // 上身绕坐姿下方倾向鼠标或长键盘的主打字区，双爪用新坐标换算落点，仍能对准鼠标和键帽。
   const lean = mouseReach * (1 - 0.18 * rightReach);
@@ -870,7 +903,7 @@ export function drawBearScene(
   let bodyTransform = lean > 0 ? bearToScene
     .translate(-towardMouse * lean, (1.6 + (mouse.y - mouseHome.y) * 0.1) * lean)
     .translate(120, 172).rotate(-6 * lean).translate(-120, -172) : bearToScene;
-  const typingShiftX = focusFace ? 0 : typingLean > 0
+  const typingShiftX = steadyFace ? 0 : typingLean > 0
     ? typingShiftFor(workstation.keyboardLayout, workstation.devicesFacePet)
       * typingLean * pawFree * (1 - seatBlend) * (1 - mouseReach)
     : 0;
@@ -888,7 +921,7 @@ export function drawBearScene(
     const backRow = 1 - smoothStep((target.y - 190) / 24);
     frontOverlap = smoothStep((target.x - 145) / 30) * backRow * smoothStep((rightReach - 0.12) / 0.5);
     const shift = rightReach * outward * backRow * (1 - 0.45 * leftReach);
-    const extraShift = focusFace ? 0 : Math.max(0, 16 * shift - Math.max(0, typingShiftX));
+    const extraShift = steadyFace ? 0 : Math.max(0, 16 * shift - Math.max(0, typingShiftX));
     if (extraShift > 0) {
       bodyTransform = bodyTransform.translate(extraShift, 0)
         .translateSelf(120, 195).rotateSelf(extraShift * 0.25).translateSelf(-120, -195);
@@ -899,7 +932,7 @@ export function drawBearScene(
   const right = rightMotion && rightReach > 0 ? posePaw(rightMotion, rightReach, true, bothExtended, toBear) : null;
   positionShoulder(left, neckLift);
   if (right) positionShoulder(right, neckLift, frontOverlap);
-  const headFacing = focusFace ? 'center' : rub.amount > 0 || deskIdle ? 'left' : facing;
+  const headFacing = steadyFace ? 'center' : rub.amount > 0 || deskIdle ? 'left' : facing;
   // 头抬高时肩线向上延伸一小段，身体下方的轮廓仍沿用坐姿。
   const shoulderOverlap = rub.amount * clamp(-rub.y / 55, 0, 1);
   const bodyInScene = chair ? chair.camera.multiply(bodyTransform).multiply(seatedWeight(chair)) : bodyTransform;
@@ -1044,7 +1077,7 @@ export function drawBearScene(
     ctx.restore();
   }
   const head = drawHead(ctx, left, right, bothExtended, neckLift, character, headFacing, rub, sweat, bodyPaths,
-    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset, focusFace);
+    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset, typingExpression);
   ctx.restore();
   if (nosePick) {
     ctx.save();

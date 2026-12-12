@@ -80,6 +80,7 @@ pub enum TypingExpression {
     #[default]
     Classic,
     Focus,
+    EyeRoll,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]

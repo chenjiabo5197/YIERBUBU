@@ -10,7 +10,7 @@ export type UpdateMode = 'manual' | 'auto';
 export type { TypingExpression } from './bearScene';
 
 export function isTypingExpression(value: string): value is TypingExpression {
-  return value === 'classic' || value === 'focus';
+  return value === 'classic' || value === 'focus' || value === 'eyeRoll';
 }
 
 export interface RestReminderPreferences {
