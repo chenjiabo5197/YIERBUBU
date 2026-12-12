@@ -336,9 +336,12 @@ function drawHead(
   // 双爪伸出时由躯干撑高颈部。触键时头仍然会跟着按键深度轻点。
   const pairedNod = 1 + 1.4 * Math.max(left.forwardReach, rightForward) + 0.8 * Math.max(left.pressDepth, rightPress);
   const keyNod = lookingDown ? 2 * Math.max(leftKeyReach, rightReach) : 0;
-  const drop = mix(headDrop + lean + pressDrop, pairedNod, bothExtended) - neckLift + keyNod;
+  // 专注表情下头部完全静止：不随按键点头/侧转，只有爪子在动。
+  const drop = focusFace ? 3 - neckLift
+    : mix(headDrop + lean + pressDrop, pairedNod, bothExtended) - neckLift + keyNod;
   // 右爪敲近键时只轻点头，越往外够才略微侧转，颈部仍贴着身体。
-  const angle = -0.035 * leftTurn - 0.018 * leftPress + 0.021 * rightTurn + 0.005 * rightPress * (right?.headTurn ?? 0);
+  const angle = focusFace ? 0
+    : -0.035 * leftTurn - 0.018 * leftPress + 0.021 * rightTurn + 0.005 * rightPress * (right?.headTurn ?? 0);
   const squeeze = rub.amount * clamp(0.30 + rub.y / 115, 0, 1);
 
   const phone = deskIdle?.kind === 'phone' ? deskIdle.pose : null;
@@ -454,8 +457,8 @@ function drawHead(
   if (rub.amount < 1) {
     ctx.save();
     ctx.globalAlpha *= 1 - rub.amount;
-    const baseGazeX = centered ? 11 : -2 * leftTurn - 0.7 * left.mouseReach + 1.2 * rightTurn;
-    const baseGazeY = 2.5 * dip + (lookingDown ? 6 : 0);
+    const baseGazeX = focusFace ? 11 : centered ? 11 : -2 * leftTurn - 0.7 * left.mouseReach + 1.2 * rightTurn;
+    const baseGazeY = focusFace ? 6 : 2.5 * dip + (lookingDown ? 6 : 0);
     const gazeX = baseGazeX + (phone?.gazeX ?? 0) + (gazeOffset?.x ?? 0);
     const gazeY = baseGazeY + (phone?.gazeY ?? sleep?.gazeY ?? 0) + (gazeOffset?.y ?? 0);
     ctx.translate(mix(gazeX, mirrored ? 20 : 4, gather) - 7 * align, mix(gazeY, -7, gather) - align);
