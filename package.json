@@ -7,11 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "pet:start": "node scripts/pet-dev.mjs start",
-    "pet:stop": "node scripts/pet-dev.mjs stop",
-    "pet:restart": "node scripts/pet-dev.mjs restart",
-    "pet:status": "node scripts/pet-dev.mjs status"
+    "tauri:build": "tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.6",
