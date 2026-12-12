@@ -280,7 +280,7 @@ function drawEyeRollEye(ctx: CanvasRenderingContext2D, x: number, y: number): vo
   ctx.save();
   ctx.fillStyle = '#fffefd';
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.roundRect(left, top, width, height, radius);
   ctx.fill();
@@ -295,9 +295,9 @@ function drawEyeRollEye(ctx: CanvasRenderingContext2D, x: number, y: number): vo
   ctx.beginPath();
   ctx.moveTo(x - 10, y - 7);
   ctx.lineTo(x + 10, y - 7);
-  ctx.lineTo(x + 10, y - 1.6);
-  ctx.quadraticCurveTo(x + 5, y - 1.6, x, y + 0.2);
-  ctx.quadraticCurveTo(x - 5, y - 1.6, x - 10, y - 1.6);
+  ctx.lineTo(x + 10, y - 3.6);
+  ctx.quadraticCurveTo(x + 5, y - 3.6, x, y - 1.6);
+  ctx.quadraticCurveTo(x - 5, y - 3.6, x - 10, y - 3.6);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
