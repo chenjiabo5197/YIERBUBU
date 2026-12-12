@@ -51,7 +51,6 @@ const windowDragThreshold = 4;
 const rapidKeyGapMs = 300;
 const sweatDelayMs = 3_000;
 const sweatFadeMs = 240;
-const focusTypingWindowMs = 900;
 const fishingExitMs = 1_340;
 const fishingCycleStartMs = fishingEnterMs * fishingHandoff;
 const fishingEntryOffsetMs = 62;
@@ -444,7 +443,6 @@ async function startBearScene(
   let lastKeyPressAt = -Infinity;
   let sweat: { startedAt: number; lastPressAt: number } | null = null;
   let sweatIdleTimer: number | undefined;
-  let focusFaceTimer: number | undefined;
   let lastActivityAt = performance.now();
   let activeIdle: { kind: IdleKind; startedAt: number; manual?: boolean } | null = null;
   let idleExit: IdleExit | null = null;
@@ -846,7 +844,8 @@ async function startBearScene(
       endEntrance(now);
     }
     updateCharacterSwitch(now);
-    const typingFaceActive = typingExpression === 'focus' && now - lastKeyPressAt <= focusTypingWindowMs;
+    // 专注表情一旦选中就常驻，不依赖是否在打字。
+    const typingFaceActive = typingExpression === 'focus';
     const sweatMotion = typingFaceActive ? null : sweat && {
       elapsedMs: now - sweat.startedAt,
       opacity: 1 - Math.min(1, Math.max(0, (now - sweat.lastPressAt - rapidKeyGapMs) / sweatFadeMs)),
@@ -1292,8 +1291,6 @@ async function startBearScene(
   function clearSweat(): void {
     window.clearTimeout(sweatIdleTimer);
     sweatIdleTimer = undefined;
-    window.clearTimeout(focusFaceTimer);
-    focusFaceTimer = undefined;
     sweat = null;
   }
 
@@ -1301,8 +1298,6 @@ async function startBearScene(
     const now = performance.now();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
-    window.clearTimeout(focusFaceTimer);
-    focusFaceTimer = window.setTimeout(() => scheduleMotion(), focusTypingWindowMs + 40);
     if (now - typingStartedAt <= sweatDelayMs) return;
 
     sweat = { startedAt: sweat?.startedAt ?? now, lastPressAt: now };

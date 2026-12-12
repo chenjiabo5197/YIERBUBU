@@ -859,10 +859,10 @@ export function drawBearScene(
   const leftReach = smoothStep(leftMotion?.swing ?? 0) * pawFree;
   // 抠鼻的爪子收回来时，画面右侧的爪子才逐渐接过按键。
   const rightReach = smoothStep(rightMotion?.swing ?? 0) * pawFree * (1 - (nosePick?.lift ?? 0));
-  const mouseReach = leftReach * (leftMotion?.mouseGrip ?? 0);
+  const mouseReach = focusFace ? 0 : leftReach * (leftMotion?.mouseGrip ?? 0);
   const leftKeyReach = leftReach - mouseReach;
   const bothExtended = smoothStep(Math.min(leftKeyReach, rightReach) / 0.86);
-  const neckLift = 5 * bothExtended;
+  const neckLift = focusFace ? 0 : 5 * bothExtended;
 
   // 上身绕坐姿下方倾向鼠标或长键盘的主打字区，双爪用新坐标换算落点，仍能对准鼠标和键帽。
   const lean = mouseReach * (1 - 0.18 * rightReach);
@@ -870,7 +870,7 @@ export function drawBearScene(
   let bodyTransform = lean > 0 ? bearToScene
     .translate(-towardMouse * lean, (1.6 + (mouse.y - mouseHome.y) * 0.1) * lean)
     .translate(120, 172).rotate(-6 * lean).translate(-120, -172) : bearToScene;
-  const typingShiftX = typingLean > 0
+  const typingShiftX = focusFace ? 0 : typingLean > 0
     ? typingShiftFor(workstation.keyboardLayout, workstation.devicesFacePet)
       * typingLean * pawFree * (1 - seatBlend) * (1 - mouseReach)
     : 0;
@@ -888,7 +888,7 @@ export function drawBearScene(
     const backRow = 1 - smoothStep((target.y - 190) / 24);
     frontOverlap = smoothStep((target.x - 145) / 30) * backRow * smoothStep((rightReach - 0.12) / 0.5);
     const shift = rightReach * outward * backRow * (1 - 0.45 * leftReach);
-    const extraShift = Math.max(0, 16 * shift - Math.max(0, typingShiftX));
+    const extraShift = focusFace ? 0 : Math.max(0, 16 * shift - Math.max(0, typingShiftX));
     if (extraShift > 0) {
       bodyTransform = bodyTransform.translate(extraShift, 0)
         .translateSelf(120, 195).rotateSelf(extraShift * 0.25).translateSelf(-120, -195);
@@ -899,7 +899,7 @@ export function drawBearScene(
   const right = rightMotion && rightReach > 0 ? posePaw(rightMotion, rightReach, true, bothExtended, toBear) : null;
   positionShoulder(left, neckLift);
   if (right) positionShoulder(right, neckLift, frontOverlap);
-  const headFacing = rub.amount > 0 || deskIdle ? 'left' : facing;
+  const headFacing = focusFace ? 'center' : rub.amount > 0 || deskIdle ? 'left' : facing;
   // 头抬高时肩线向上延伸一小段，身体下方的轮廓仍沿用坐姿。
   const shoulderOverlap = rub.amount * clamp(-rub.y / 55, 0, 1);
   const bodyInScene = chair ? chair.camera.multiply(bodyTransform).multiply(seatedWeight(chair)) : bodyTransform;
