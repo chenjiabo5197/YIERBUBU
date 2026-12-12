@@ -609,6 +609,7 @@ pub fn set_pet_preference(
             | PreferenceChange::KeyProjection(_)
             | PreferenceChange::DevicesFacePet(_)
             | PreferenceChange::KeyboardLayout(_)
+            | PreferenceChange::TypingExpression(_)
     ) {
         app.emit("pet-preferences", preferences)
             .map_err(|error| error.to_string())?;
