@@ -238,6 +238,8 @@ export interface MemberFrame {
   readonly sweat: FrameSweatMotion | null;
   readonly gazeOffset?: ScenePoint;
   readonly typingOffset?: ScenePoint;
+  /** 打字表情；仅内置角色支持，固定动作期间由调用方重置为 classic。 */
+  readonly typingExpression?: 'classic' | 'focus' | 'eyeRoll';
   readonly cleanFrame?: boolean;
   readonly cheekPinch?: FrameCheekPinchMotion | null;
   readonly deskIdle?: unknown;
