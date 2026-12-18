@@ -14,6 +14,7 @@
   font: 14px/1.25 system-ui, "Microsoft YaHei", sans-serif;
   color: var(--menu-text);
 }
+:root[data-theme="cool"],
 :root[data-character="布布"] {
   --menu-text: #46271b;
   --menu-border: #b07c5e;
@@ -39,8 +40,10 @@ html, body {
 }
 .menu-stage {
   position: relative;
-  width: 426px;
-  height: 234px;
+  width: 100%;
+  height: 100%;
+  --level-2-offset: 179px;
+  --level-3-offset: 295px;
 }
 .menu-panel {
   position: absolute;
@@ -55,23 +58,44 @@ html, body {
 }
 .menu-root {
   top: 5px;
-  width: 170px;
+  min-width: 170px;
+  width: max-content;
+  max-height: calc(100% - 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.menu-panel.is-scrollable {
+  max-height: calc(100% - 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.menu-stage.compact .menu-root,
+.menu-stage.compact .menu-level-2,
+.menu-stage.compact .menu-level-3 {
+  min-width: 0;
+}
+.menu-stage.compact button {
+  padding: 5px 8px;
 }
 .menu-level-2 {
-  width: 112px;
+  min-width: 112px;
+  width: max-content;
   animation: submenu-in 90ms ease-out;
 }
 .menu-level-3 {
-  width: 126px;
+  min-width: 126px;
+  width: max-content;
   animation: submenu-in 90ms ease-out;
 }
 :root[data-expand="right"] .menu-root { left: 5px; }
-:root[data-expand="right"] .menu-level-2 { left: 179px; }
-:root[data-expand="right"] .menu-level-3 { left: 295px; }
+:root[data-expand="right"] .menu-level-2 { left: var(--level-2-offset); }
+:root[data-expand="right"] .menu-level-3 { left: var(--level-3-offset); }
 
 :root[data-expand="left"] .menu-root { right: 5px; }
-:root[data-expand="left"] .menu-level-2 { right: 179px; }
-:root[data-expand="left"] .menu-level-3 { right: 295px; }
+:root[data-expand="left"] .menu-level-2 { right: var(--level-2-offset); }
+:root[data-expand="left"] .menu-level-3 { right: var(--level-3-offset); }
 
 /* Invisible hover bridge across the 4px gap between parent and child panels. */
 .menu-level-2::before,
@@ -103,12 +127,13 @@ html, body {
 }
 
 button {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  height: 28px;
+  min-height: 28px;
   border: 0;
   border-radius: 6px;
-  padding: 0 11px;
+  padding: 5px 11px;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -118,8 +143,6 @@ button {
   transition: background-color 120ms ease, color 120ms ease;
 }
 button.has-submenu {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }

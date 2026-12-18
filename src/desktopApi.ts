@@ -1,4 +1,7 @@
+import type { SavedAccessoryState } from './accessories';
 import type { Character, TypingExpression } from './bearScene';
+import type { CharacterRef, PackSummary } from './characters/types';
+import type { VectorPackData } from './characters/vector/schema';
 import type { KeyboardLayout } from './keyboard';
 
 interface PetWindow {
@@ -31,6 +34,8 @@ export interface PetPreferences {
   opacity: number;
   alwaysOnTop: boolean;
   keyProjection: boolean;
+  headphones?: boolean;
+  accessories?: Readonly<Record<string, SavedAccessoryState>>;
   devicesFacePet: boolean;
   keyboardLayout: KeyboardLayout;
   typingExpression: TypingExpression;
@@ -38,10 +43,18 @@ export interface PetPreferences {
   restReminder: RestReminderPreferences;
 }
 
+export interface AccessoryPreferenceChange {
+  accessoryId: string;
+  enabled: boolean;
+  model?: string;
+  variant?: string;
+}
+
 export type PreferenceChange =
   | {
       [Name in keyof PetPreferences]: { kind: Name; value: PetPreferences[Name] };
     }[keyof PetPreferences]
+  | { kind: 'accessory'; value: AccessoryPreferenceChange }
   | { kind: 'overFullscreen'; value: boolean };
 
 export interface AutostartState {
@@ -54,15 +67,56 @@ export interface PassThroughCursor {
   y: number;
 }
 
+export type CharacterSelection = CharacterRef;
+
+export interface CharacterSelectionSnapshot {
+  requestSeq?: number;
+  selection: CharacterSelection;
+  version: number;
+}
+
+export interface CharacterActivationRequest {
+  selection: CharacterSelection;
+  requestSeq: number;
+}
+
+export interface CharacterActivationResponse {
+  status: 'requested' | 'deferred';
+  selection: CharacterSelection;
+  requestSeq: number;
+}
+
+export interface PackValidationIssue {
+  code: string;
+  field: string;
+  message: string;
+}
+
+export interface PackError {
+  code: string;
+  field: string;
+  message: string;
+  issues?: PackValidationIssue[];
+}
+
+export interface ValidatedPackPayload extends VectorPackData {
+  summary: PackSummary;
+  license?: string;
+}
+
 export interface PetSettings {
   appVersion: string;
   preferences: PetPreferences;
+  characterSelection?: CharacterSelection;
+  selectionVersion?: number;
+  selectionFallbackReason?: string;
   inputEnabled: boolean;
   autostart: boolean;
   autostartGameMode?: boolean;
   passThroughCursor?: PassThroughCursor | null;
   gameMode?: boolean;
   macosInput?: MacosInputStatus;
+  lowPowerMode?: boolean;
   overFullscreen?: boolean;
   linuxInput?: LinuxInputStatus;
 }

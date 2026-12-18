@@ -2,6 +2,7 @@
 
 use tauri::Manager;
 
+mod character_packs;
 mod desktop;
 #[cfg(target_os = "linux")]
 mod linux_presentation;
@@ -77,6 +78,14 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             desktop::get_pet_settings,
             desktop::set_pet_preference,
+            desktop::request_character_selection,
+            desktop::set_character_selection,
+            desktop::confirm_pet_exit,
+            desktop::pick_character_pack_file,
+            desktop::list_character_packs,
+            desktop::install_character_pack,
+            desktop::uninstall_character_pack,
+            desktop::load_character_pack,
             desktop::set_autostart,
             desktop::open_pet_settings,
             desktop::open_pet_menu,
@@ -92,6 +101,8 @@ fn main() {
             game_mode::restart_in_game_mode,
             #[cfg(any(windows, target_os = "macos"))]
             desktop::pet_menu_state,
+            #[cfg(any(windows, target_os = "macos"))]
+            desktop::fit_pet_menu,
             #[cfg(any(windows, target_os = "macos"))]
             desktop::close_pet_menu,
             #[cfg(target_os = "macos")]
@@ -117,6 +128,13 @@ fn main() {
             }
             if window.label() == "main" {
                 match event {
+                    #[cfg(target_os = "macos")]
+                    tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                        // A backing-scale change need not include a move in screen points.
+                        if let Ok(at) = window.outer_position() {
+                            desktop::remember_position(window.app_handle(), at);
+                        }
+                    }
                     tauri::WindowEvent::Moved(position) => {
                         desktop::remember_position(window.app_handle(), *position);
                     }

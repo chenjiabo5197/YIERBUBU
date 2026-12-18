@@ -1,0 +1,67 @@
+[
+  {
+    "file": "invalid/reserved-builtin-id.json",
+    "expectedCode": "ERR_RESERVED_PACK_ID",
+    "expectedField": "manifest.id"
+  },
+  {
+    "file": "invalid/bad-api-version.json",
+    "expectedCode": "ERR_UNSUPPORTED_API_VERSION",
+    "expectedField": "manifest.apiVersion"
+  },
+  {
+    "file": "invalid/single-member.json",
+    "expectedCode": "ERR_INVALID_MEMBER_COUNT",
+    "expectedField": "manifest.members"
+  },
+  {
+    "file": "invalid/duplicate-member-id.json",
+    "expectedCode": "ERR_DUPLICATE_MEMBER_ID",
+    "expectedField": "manifest.members[1].id"
+  },
+  {
+    "file": "invalid/unknown-palette-ref.json",
+    "expectedCode": "ERR_UNKNOWN_PALETTE_COLOR",
+    "expectedField": "characters/a.json.layers[0].shapes[0].fill"
+  },
+  {
+    "file": "invalid/invalid-path-command.json",
+    "expectedCode": "ERR_INVALID_PATH_COMMAND",
+    "expectedField": "characters/a.json.layers[0].shapes[0].commands[1][0]"
+  },
+  {
+    "file": "invalid/empty-contour.json",
+    "expectedCode": "ERR_EMPTY_CONTOUR",
+    "expectedField": "characters/a.json.layers[0].shapes[0].commands"
+  },
+  {
+    "file": "invalid/out-of-bounds-coord.json",
+    "expectedCode": "ERR_OUT_OF_RANGE",
+    "expectedField": "characters/a.json.layers[0].shapes[0].commands[1][1]"
+  },
+  {
+    "file": "invalid/unknown-hit-area-in-action.json",
+    "expectedCode": "ERR_UNKNOWN_HIT_AREA",
+    "expectedField": "manifest.members[0].actions[0].triggers[0].area"
+  },
+  {
+    "file": "invalid/unknown-layer-in-behavior.json",
+    "expectedCode": "ERR_UNKNOWN_LAYER",
+    "expectedField": "manifest.members[0].actions[0].behavior.target"
+  },
+  {
+    "file": "invalid/unsupported-property-in-behavior.json",
+    "expectedCode": "ERR_UNSUPPORTED_PROPERTY",
+    "expectedField": "manifest.members[0].actions[0].behavior.target"
+  },
+  {
+    "file": "invalid/unsorted-keyframes.json",
+    "expectedCode": "ERR_UNSORTED_KEYFRAMES",
+    "expectedField": "manifest.members[0].actions[0].behavior.keyframes[1][0]"
+  },
+  {
+    "file": "invalid/layer-limit-exceeded.json",
+    "expectedCode": "ERR_LIMIT_EXCEEDED",
+    "expectedField": "characters/a.json.layers"
+  }
+]

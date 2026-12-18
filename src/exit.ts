@@ -1,5 +1,6 @@
-import { bearToScene, drawBearScene, drawWorkstation, ink, type Character, type Workstation } from './bearScene';
+import { bearToScene, colors, drawBearScene, drawWorkstation, ink, type Character, type Workstation } from './bearScene';
 import { clamp, easeOutCubic, smoothStep } from './drawUtils';
+import { exitFrames } from './exitPoses';
 import { drawKeyboard } from './keyboard';
 import { drawMouse } from './mouse';
 
@@ -8,50 +9,17 @@ import { drawMouse } from './mouse';
 // 并在 #9 蹬桌瞬间同步触发键盘被蹬走滑动，#10 起以纯矢量笔触绘制「下班」。
 export const exitMs = 2_700;
 
-const frames = new Image();
-frames.src = new URL('./assets/exit-frames.webp', import.meta.url).href;
-
-// 640×560 高清无损图集（原始 240×210 区域的 8/3 倍超采样重建）：
-// 6 列 × 7 行，前 20 格为一二（#3–#22），后 20 格为布布（#3–#22）。
-const tileWidth = 640;
-const tileHeight = 560;
-const cols = 6;
-const slotsPerCharacter = 20;
 const startFrame = 3;
 const endFrame = 23;
-const lastBearFrame = 21;
+const trembleFrame = 6;
+const kickFrame = 9;
 const prepMs = 160;
 const frameDurationMs = (exitMs - prepMs) / (endFrame - startFrame + 1);
 
 const gifScale = 2.06;
-const drawWidth = 240 * gifScale;
-const drawHeight = 210 * gifScale;
-const spriteX = 96;
-const spriteY = 2;
-
-let spriteFrame: HTMLCanvasElement | null = null;
-let spriteContext: CanvasRenderingContext2D | null = null;
-let cachedSlot = -1;
-
-function ensureSpriteFrame(): CanvasRenderingContext2D | null {
-  if (!spriteFrame) {
-    spriteFrame = document.createElement('canvas');
-    spriteFrame.width = tileWidth;
-    spriteFrame.height = tileHeight;
-    spriteContext = spriteFrame.getContext('2d');
-    cachedSlot = -1;
-  }
-  return spriteContext;
-}
-
-export function releaseExitBuffer(): void {
-  if (!spriteFrame) return;
-  spriteFrame.width = 0;
-  spriteFrame.height = 0;
-  spriteFrame = null;
-  spriteContext = null;
-  cachedSlot = -1;
-}
+const originX = 96;
+const originY = 2;
+const poseScale = gifScale * 240 / 640;
 
 const noRub = { x: 0, y: 0, amount: 0 };
 
@@ -76,12 +44,11 @@ const xiabanStrokes = new Path2D([
   'M 38.5 128 Q 47 127.5 55.5 127.5',
 ].join(' '));
 
-function exitFramesReady(): boolean {
-  return frames.complete && frames.naturalWidth > 0;
-}
-
-export function redrawWhenExitLoads(render: () => void): void {
-  if (!frames.complete) frames.addEventListener('load', render, { once: true });
+// #3–#5 按姿态定时刷新，从 #6 起连续绘制桌面抖动、滑出和文字。
+export function exitHoldUntil(time: number): number {
+  const frame = Math.floor((time - prepMs) / frameDurationMs);
+  if (frame < 0 || startFrame + frame >= trembleFrame) return 0;
+  return prepMs + (frame + 1) * frameDurationMs;
 }
 
 function drawTransitionBrows(ctx: CanvasRenderingContext2D): void {
@@ -99,37 +66,54 @@ function drawTransitionBrows(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
-function drawSpriteFrame(
+function drawExitPose(
   ctx: CanvasRenderingContext2D,
   character: Character,
-  frameIndex: number,
   rawFrame: number,
 ): void {
-  if (frameIndex > lastBearFrame) {
-    releaseExitBuffer();
-    return;
-  }
-  if (!exitFramesReady()) return;
-  const targetContext = ensureSpriteFrame();
-  if (!targetContext || !spriteFrame) return;
-  const localIndex = clamp(frameIndex - startFrame, 0, slotsPerCharacter - 1);
-  const slot = localIndex + (character === '布布' ? slotsPerCharacter : 0);
-  if (slot !== cachedSlot) {
-    const col = slot % cols;
-    const row = Math.floor(slot / cols);
-    // 先按原尺寸复制单帧，避免缩放时采到相邻格的像素。
-    targetContext.clearRect(0, 0, tileWidth, tileHeight);
-    targetContext.drawImage(frames, col * tileWidth, row * tileHeight, tileWidth, tileHeight,
-      0, 0, tileWidth, tileHeight);
-    cachedSlot = slot;
-  }
-  // 退场后段（#14–#17）顺滑补齐右侧 10px，确保角色完全滑出画布右缘而非在 x=590 处截断。
-  const exitSlideX = 10 * smoothStep((rawFrame - 14) / 3);
+  const isBubu = character === '布布';
+  // #22、#23 角色已离开画面，桌面和文字继续播放。
+  const frame = exitFrames[Math.floor(rawFrame) - startFrame];
+  if (!frame) return;
+  const pose = frame[character];
 
+  // #14–#17 把原画的右边界移到画布外，避免出画时提前截断。
+  const exitSlideX = 10 * smoothStep((rawFrame - 14) / 3);
   ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(spriteFrame, spriteX + exitSlideX, spriteY, drawWidth, drawHeight);
+  ctx.translate(originX + exitSlideX, originY);
+  ctx.scale(poseScale, poseScale);
+  ctx.fillStyle = ink;
+  ctx.fill(pose.outline, 'evenodd');
+  ctx.fillStyle = colors[character].fur;
+  ctx.fill(pose.fur, 'evenodd');
+  if (frame.limbs) {
+    ctx.lineWidth = frame.limbs.width;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ink;
+    ctx.stroke(frame.limbs.folds);
+  }
+  ctx.fillStyle = ink;
+  if (pose.pads) ctx.fill(pose.pads);
+  if (pose.bow) ctx.fill(pose.bow);
+  if (pose.cheeks) {
+    ctx.fillStyle = colors[character].blush;
+    ctx.fill(pose.cheeks);
+  }
+  if (pose.mouth) {
+    ctx.fillStyle = '#fd7673';
+    ctx.fill(pose.mouth);
+  }
+
+  const shell = ctx.createLinearGradient(0, frame.chairTop, 0, frame.chairBottom);
+  shell.addColorStop(0, isBubu ? '#8b7570' : '#ffc1c3');
+  shell.addColorStop(1, isBubu ? '#796764' : '#f2b3b5');
+  ctx.fillStyle = shell;
+  ctx.fill(isBubu && frame.bubuChair ? frame.bubuChair : frame.chair);
+  if (pose.base) {
+    ctx.fillStyle = '#d4cecc';
+    ctx.fill(pose.base);
+  }
   ctx.restore();
 }
 
@@ -141,7 +125,7 @@ function drawXiabanText(ctx: CanvasRenderingContext2D, rawFrame: number): void {
 
   ctx.save();
   ctx.globalAlpha *= smoothStep(enter * 1.4);
-  ctx.translate(spriteX + 29 * gifScale, spriteY + 90 * gifScale + bobY);
+  ctx.translate(originX + 29 * gifScale, originY + 90 * gifScale + bobY);
   ctx.scale(gifScale * pop, gifScale * pop);
   ctx.translate(-32, -90);
   ctx.lineCap = 'round';
@@ -169,13 +153,13 @@ function drawKickedWorkstation(
   let mouseDx = 0;
   let mouseDy = 0;
 
-  if (rawFrame >= 6 && rawFrame < 9) {
-    const p = (rawFrame - 6) / 3;
+  if (rawFrame >= trembleFrame && rawFrame < kickFrame) {
+    const p = (rawFrame - trembleFrame) / (kickFrame - trembleFrame);
     const tremble = Math.sin(p * Math.PI * 5) * 1.4;
     kbDx = -2 * p + tremble * 0.5;
     kbDy = 2 * p + tremble * 0.4;
-  } else if (rawFrame >= 9) {
-    const kick = easeOutCubic(clamp((rawFrame - 9) / 4.2));
+  } else if (rawFrame >= kickFrame) {
+    const kick = easeOutCubic((rawFrame - kickFrame) / 4.2);
     kbDx = -2 - 34 * kick;
     kbDy = 2 + 22 * kick;
     kbRot = (-6.5 * kick * Math.PI) / 180;
@@ -217,9 +201,7 @@ export function drawExit(
   }
 
   const rawFrame = startFrame + (t - prepMs) / frameDurationMs;
-  const frameIndex = Math.min(endFrame, Math.floor(rawFrame));
-
-  drawSpriteFrame(ctx, character, frameIndex, rawFrame);
+  drawExitPose(ctx, character, rawFrame);
   drawXiabanText(ctx, rawFrame);
   drawKickedWorkstation(ctx, rawFrame, character, workstation);
 }

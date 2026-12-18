@@ -1,0 +1,197 @@
+name: Character Plugin & Cross-Platform Regression
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'examples/**'
+      - '*.html'
+      - '*.json'
+      - 'vite.config.ts'
+      - '.github/workflows/character-plugins.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ubuntu:
+    name: Ubuntu 22.04 (Frontend, Headless Chrome, Rust & X11)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Ubuntu Tauri & X11 dependencies
+        run: |
+          sudo add-apt-repository -y universe
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            libx11-dev libxi-dev xdotool xvfb xauth
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-char-plugins-ubuntu-22.04
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Select Google Chrome for headless checks
+        run: |
+          browser="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$browser" --version
+          echo "BROWSER_BIN=$browser" >> "$GITHUB_ENV"
+
+      - name: Run character plugin & Stage G automated verification
+        run: |
+          set -euo pipefail
+          node scripts/check-cadence.mjs
+          node scripts/check-character-catalog.mjs
+          node scripts/check-character-actions.mjs
+          node scripts/check-character-pack-format.mjs
+          node scripts/check-character-behavior.mjs
+          node scripts/check-vector-pack-runtime.mjs
+          node scripts/check-activation-transactions.mjs
+          node scripts/check-headphones.mjs
+          node scripts/check-desktop-ui.mjs
+          node scripts/check-pack-stress-and-recovery.mjs
+          node scripts/check-author-walkthrough.mjs
+          node scripts/check-stage-g-extensions.mjs
+          npm run ybpack:validate -- examples/character-packs/sprouts-starter
+
+      - name: Verify clean production build (zero WebP)
+        run: |
+          set -euo pipefail
+          out_dir=$(mktemp -d)
+          npm run build -- --outDir "$out_dir"
+          if find "$out_dir" -iname '*.webp' | grep -q .; then
+            echo "Unexpected .webp asset found in frontend build" >&2
+            exit 1
+          fi
+          rm -rf "$out_dir"
+
+      - name: Run A1 full rendering/hit/timing baseline via PackRuntime
+        run: >-
+          node scripts/check-character-rendering.mjs
+          --ref aacfdcbb6a1801f0bf1b1790a112e5c480f4cd0b
+          --mode full
+          --via-runtime
+
+      - name: Run Rust check, unit tests & X11 raw key test
+        run: |
+          set -euo pipefail
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          xvfb-run -a cargo test --locked --manifest-path src-tauri/Cargo.toml receives_raw_keys_on_x11 -- --ignored
+
+  verify-windows:
+    name: Windows (Frontend & Native Rust/WebView2)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-char-plugins-windows
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Node checks and production build
+        shell: pwsh
+        run: |
+          node scripts/check-cadence.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-character-catalog.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-character-actions.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-character-pack-format.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-character-behavior.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check-activation-transactions.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run ybpack:validate -- examples/character-packs/sprouts-starter
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Windows Rust check and unit tests
+        shell: pwsh
+        run: |
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  verify-macos:
+    name: macOS (WKWebView Rendering & Native Rust)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-char-plugins-macos
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Node checks and production build
+        run: |
+          set -euo pipefail
+          node scripts/check-cadence.mjs
+          node scripts/check-character-catalog.mjs
+          node scripts/check-character-actions.mjs
+          node scripts/check-character-pack-format.mjs
+          node scripts/check-character-behavior.mjs
+          node scripts/check-activation-transactions.mjs
+          npm run ybpack:validate -- examples/character-packs/sprouts-starter
+          npm run build
+
+      - name: Check all WKWebView frames
+        run: |
+          set -euo pipefail
+          result=0
+          bash scripts/check-rendering.sh 2>&1 | tee "$RUNNER_TEMP/render.log" || result=$?
+          summary=$(grep -E 'PASS |FAIL after ' "$RUNNER_TEMP/render.log" | head -n 1 || true)
+          echo "::notice::Full WKWebView check (exit $result) $summary"
+          exit "$result"
+
+      - name: Run macOS Rust check and unit tests
+        run: |
+          set -euo pipefail
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          cargo test --locked --manifest-path src-tauri/Cargo.toml

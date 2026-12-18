@@ -2,7 +2,7 @@ import {
   bearToScene, collar, colors, drawSceneChair, drawWorkstation, ink, outlineWidth, sideHead, smile,
   type HeadHitArea, type Workstation,
 } from './bearScene';
-import { bell, clamp, easeInOutCubic, easeOutCubic, mix, oval, smoothStep } from './drawUtils';
+import { bell, clamp, easeInOutCubic, easeOutCubic, fillRoundRect, mix, oval, smoothStep } from './drawUtils';
 import { makeupReturnMs, makeupTileAt, type MakeupPose } from './makeupMotion';
 
 const left = 123;
@@ -806,16 +806,11 @@ function drawCompactTray(ctx: CanvasRenderingContext2D, spec: FrameSpec): void {
   const ang = Math.atan2(dy, dx);
   const hHalf = 8.2;
 
-  ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(ang);
-  ctx.beginPath();
-  ctx.roundRect(-6, -hHalf, len + 6, hHalf * 2, hHalf);
   ctx.fillStyle = compactPink;
-  ctx.fill();
+  fillRoundRect(ctx, -6, -hHalf, len + 6, hHalf * 2, hHalf);
   ctx.stroke();
-  ctx.restore();
-
   ctx.restore();
 }
 
@@ -1006,18 +1001,13 @@ function drawLiftPuff(ctx: CanvasRenderingContext2D, spec: FrameSpec): void {
   ctx.stroke();
 
   // 3. 前方竖起翻转的饱满粉扑
-  ctx.save();
   ctx.translate(spec.puffX, spec.puffY);
   ctx.rotate((spec.puffDeg * Math.PI) / 180);
   const hw = spec.puffW / 2;
   const hh = spec.puffH / 2;
-  ctx.beginPath();
-  ctx.roundRect(-hw, -hh, spec.puffW, spec.puffH, hh);
   ctx.fillStyle = puffFill;
-  ctx.fill();
+  fillRoundRect(ctx, -hw, -hh, spec.puffW, spec.puffH, hh);
   ctx.stroke();
-  ctx.restore();
-
   ctx.restore();
 }
 

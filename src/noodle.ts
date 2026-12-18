@@ -1,6 +1,6 @@
 import type { Character } from './bearScene';
 import {
-  bell, clamp, clipAboveKeyboard, easeInOutCubic, easeOutCubic, mix, oval, plateau, smoothStep,
+  bell, clamp, clipAboveKeyboard, easeInOutCubic, easeOutCubic, fillRoundRect, mix, oval, plateau, smoothStep,
 } from './drawUtils';
 
 export const noodleEnterMs = 1_650;
@@ -443,9 +443,7 @@ function drawRightForkHuggingArm(
 export function drawNoodleEye(ctx: CanvasRenderingContext2D, cx: number, cy: number, blink: number): void {
   ctx.fillStyle = ink;
   if (blink > 0.4) {
-    ctx.beginPath();
-    ctx.roundRect(cx - 7.6, cy - 1.55, 15.2, 3.1, 1.55);
-    ctx.fill();
+    fillRoundRect(ctx, cx - 7.6, cy - 1.55, 15.2, 3.1, 1.55);
     return;
   }
   const rx = mix(6.9, 7.5, blink * 2);

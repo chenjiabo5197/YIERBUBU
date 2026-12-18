@@ -1,0 +1,116 @@
+{
+  "apiVersion": 1,
+  "id": "example.partial.members",
+  "name": "成员独立注册样例",
+  "version": "1.0.0",
+  "author": "YIERBUBU Examples",
+  "members": [
+    {
+      "id": "leaf",
+      "name": "小叶",
+      "model": "characters/a.json",
+      "actions": [
+        {
+          "id": "pet_crown",
+          "label": "摸头顶",
+          "triggers": [
+            {
+              "type": "pointer",
+              "area": "crown",
+              "gesture": "drag"
+            }
+          ],
+          "behavior": {
+            "bindings": [
+              {
+                "input": "drag.dx",
+                "range": [
+                  -25,
+                  25
+                ],
+                "target": "head.rotationDeg",
+                "values": [
+                  -10,
+                  10
+                ]
+              }
+            ],
+            "release": {
+              "durationMs": 180,
+              "easing": "spring"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bud",
+      "name": "小芽",
+      "model": "characters/b.json",
+      "actions": [
+        {
+          "id": "pinch_cheek",
+          "label": "捏脸颊",
+          "triggers": [
+            {
+              "type": "pointer",
+              "area": "cheek",
+              "gesture": "drag"
+            }
+          ],
+          "behavior": {
+            "bindings": [
+              {
+                "input": "drag.dy",
+                "range": [
+                  -20,
+                  20
+                ],
+                "target": "head.scaleY",
+                "values": [
+                  1.12,
+                  0.9
+                ]
+              }
+            ],
+            "release": {
+              "durationMs": 180,
+              "easing": "spring"
+            }
+          }
+        },
+        {
+          "id": "menu_rub",
+          "label": "揉脸",
+          "triggers": [
+            {
+              "type": "menu",
+              "label": "揉脸"
+            }
+          ],
+          "behavior": {
+            "target": "head.rotationDeg",
+            "keyframes": [
+              [
+                0,
+                0
+              ],
+              [
+                180,
+                -8
+              ],
+              [
+                360,
+                8
+              ],
+              [
+                540,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -713,9 +713,13 @@ export function drawFishingFrame(
   return { path: head, transform };
 }
 
+export function deskBackY(x: number): number {
+  return fishingY + (177 + 40 * x / 600) * fishingScale;
+}
+
 export function clipAboveDesk(ctx: CanvasRenderingContext2D): void {
-  const left = fishingY + 177 * fishingScale;
-  const right = fishingY + 217 * fishingScale;
+  const left = deskBackY(0);
+  const right = deskBackY(600);
   ctx.beginPath();
   ctx.moveTo(0, -160);
   ctx.lineTo(600, -160);

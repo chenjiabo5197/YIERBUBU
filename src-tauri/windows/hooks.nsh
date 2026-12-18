@@ -12,7 +12,12 @@
 
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
-    IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 +2
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --cleanup-game-mode-autostart --no-elevation-prompt'
+    ${Else}
       ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --cleanup-game-mode-autostart'
+    ${EndIf}
   ${EndIf}
 !macroend

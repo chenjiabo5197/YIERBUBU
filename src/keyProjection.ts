@@ -1,4 +1,5 @@
-import { scene, type Character } from './bearScene';
+import { scene } from './bearScene';
+import { resolveDeviceTheme, type DeviceThemeInput } from './characters/deviceTheme';
 import { createKeycapProjection, type KeyboardLayout, type KeyPlacement } from './keyboard';
 
 const maxProjections = 6;
@@ -30,9 +31,10 @@ export function clearCanvasKeyProjections(projections: CanvasKeyProjection[]): v
 }
 
 export function showKeyProjection(
-  layer: HTMLElement, key: KeyPlacement, character: Character, devicesFacePet: boolean, keyboardLayout: KeyboardLayout,
+  layer: HTMLElement, key: KeyPlacement, theme: DeviceThemeInput, devicesFacePet: boolean, keyboardLayout: KeyboardLayout,
 ): void {
-  const { canvas, center, width, light } = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
+  const resolved = resolveDeviceTheme(theme);
+  const { canvas, center, width, light } = createKeycapProjection(key, resolved, devicesFacePet, keyboardLayout);
   const origin = document.createElement('span');
   origin.className = 'key-projection-origin';
   origin.style.left = `${center.x / scene.width * 100}%`;
@@ -40,7 +42,7 @@ export function showKeyProjection(
   origin.style.setProperty('--key-width', String(key.width));
   origin.style.setProperty('--keycap-width', `${width / scene.width * 100}cqw`);
   if (key.code === 'Space') origin.style.setProperty('--keycap-scale', '1.35');
-  if (character === '一二') {
+  if (resolved.projectionBeamFromKeycap) {
     origin.style.setProperty('--beam', light.released);
     origin.style.setProperty('--beam-shadow', light.pressed);
   }
@@ -64,17 +66,18 @@ export interface CanvasKeyProjection {
 export function addCanvasKeyProjection(
   projections: CanvasKeyProjection[],
   key: KeyPlacement,
-  character: Character,
+  theme: DeviceThemeInput,
   devicesFacePet: boolean,
   keyboardLayout: KeyboardLayout,
 ): void {
-  const cap = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
+  const resolved = resolveDeviceTheme(theme);
+  const cap = createKeycapProjection(key, resolved, devicesFacePet, keyboardLayout);
   if (projections.length >= maxProjections) releaseCanvas(projections.shift()?.cap.canvas);
   projections.push({
     key,
     cap,
-    beam: character === '一二' ? cap.light.released : '#fff',
-    shadow: character === '一二' ? cap.light.pressed : '#adbac8',
+    beam: resolved.projectionBeamFromKeycap ? cap.light.released : '#fff',
+    shadow: resolved.projectionBeamFromKeycap ? cap.light.pressed : '#adbac8',
     startedAt: performance.now(),
   });
 }

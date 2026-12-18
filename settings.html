@@ -29,7 +29,7 @@
           <section aria-labelledby="appearance-title">
             <h2 id="appearance-title">外观</h2>
             <fieldset class="choice-row">
-              <legend>角色</legend>
+              <legend>内置角色</legend>
               <div class="choices">
                 <label><input type="radio" name="character" value="一二"><span>一二</span></label>
                 <label><input type="radio" name="character" value="布布"><span>布布</span></label>
@@ -51,6 +51,7 @@
               <input type="range" id="pet-opacity" name="opacity" min="10" max="100" step="1" value="100" aria-valuetext="100%">
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
+            <div id="appearance-accessories" hidden></div>
           </section>
           <section aria-labelledby="window-title">
             <h2 id="window-title">窗口</h2>
@@ -128,6 +129,17 @@
               </label>
             </fieldset>
             <p id="rest-reminder-rule">转椅摸鱼或偷偷玩手机时，重新计时。</p>
+          </section>
+          <section id="character-packs-panel" aria-labelledby="character-packs-title" hidden>
+            <div class="switch-row pack-toolbar">
+              <h2 id="character-packs-title">外置角色包</h2>
+              <div class="pack-toolbar-actions">
+                <button type="button" id="switch-builtin-action" hidden>切回内置</button>
+                <button type="button" id="import-pack-action">导入 .ybpack</button>
+              </div>
+            </div>
+            <p id="pack-status" role="status" aria-live="polite" hidden></p>
+            <ul id="character-pack-list" class="pack-list" aria-label="已安装的角色包"></ul>
           </section>
         </fieldset>
         <p role="status" id="settings-status" hidden></p>

@@ -50,6 +50,7 @@ use windows::{
 const CLI_CONFIGURE_ARG: &str = "--game-mode-autostart-task";
 const CLI_CLEANUP_ARG: &str = "--cleanup-game-mode-autostart";
 const CLI_MIGRATE_ARG: &str = "--migrate-game-mode-autostart";
+const CLI_NO_ELEVATION_PROMPT_ARG: &str = "--no-elevation-prompt";
 const CLI_USER_SID_ARG: &str = "--user-sid";
 pub const TASK_LAUNCH_ARG: &str = "--game-mode-autostart";
 const TASK_NAME_PREFIX: &str = "YIERBUBU-GameMode-Autostart-";
@@ -72,7 +73,6 @@ pub struct WindowsAutostartState {
 enum TaskAction {
     Enable,
     Disable,
-    Migrate,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,6 +85,19 @@ enum TaskState {
     },
 }
 
+fn normalize_windows_path(raw: &str) -> String {
+    let trimmed = raw.trim().trim_matches('"');
+    let without_verbatim = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+    without_verbatim.to_lowercase()
+}
+
+fn paths_match_windows(stored: &str, current_exe: &Path) -> bool {
+    let Some(current) = current_exe.to_str() else {
+        return Path::new(stored) == current_exe;
+    };
+    normalize_windows_path(stored) == normalize_windows_path(current)
+}
+
 impl TaskState {
     fn needs_migration(&self, current_exe: &Path) -> bool {
         match self {
@@ -92,7 +105,10 @@ impl TaskState {
                 exe_path,
                 startup_policy_current,
             } => {
-                !startup_policy_current || exe_path.as_deref().map(Path::new) != Some(current_exe)
+                !startup_policy_current
+                    || !exe_path
+                        .as_deref()
+                        .is_some_and(|stored| paths_match_windows(stored, current_exe))
             }
             Self::Missing | Self::Disabled => false,
         }
@@ -234,13 +250,7 @@ fn query_task_state(user_sid: &str) -> Result<TaskState, String> {
     }
     let definition = unsafe { task.Definition() }.ok();
     let exe_path = definition.as_ref().and_then(|definition| unsafe {
-        let exec = definition
-            .Actions()
-            .ok()?
-            .get_Item(1)
-            .ok()?
-            .cast::<IExecAction>()
-            .ok()?;
+        let exec = first_exec_action(definition).ok()?;
         let mut path = BSTR::new();
         exec.Path(&mut path).ok()?;
         Some(path.to_string())
@@ -253,10 +263,15 @@ fn query_task_state(user_sid: &str) -> Result<TaskState, String> {
     })
 }
 
+fn first_exec_action(definition: &ITaskDefinition) -> windows::core::Result<IExecAction> {
+    unsafe { definition.Actions()?.get_Item(1)?.cast::<IExecAction>() }
+}
+
 fn task_has_startup_policy(definition: &ITaskDefinition) -> windows::core::Result<bool> {
     let mut delay = BSTR::new();
     let mut interval = BSTR::new();
     let mut count = 0;
+    let mut arguments = BSTR::new();
     unsafe {
         definition
             .Triggers()?
@@ -266,8 +281,12 @@ fn task_has_startup_policy(definition: &ITaskDefinition) -> windows::core::Resul
         let settings = definition.Settings()?;
         settings.RestartInterval(&mut interval)?;
         settings.RestartCount(&mut count)?;
+        first_exec_action(definition)?.Arguments(&mut arguments)?;
     }
-    Ok(delay == LOGON_DELAY && interval == RESTART_INTERVAL && count == i32::from(MAX_STARTUP_RETRIES))
+    Ok(delay == LOGON_DELAY
+        && interval == RESTART_INTERVAL
+        && count == i32::from(MAX_STARTUP_RETRIES)
+        && arguments == TASK_LAUNCH_ARG)
 }
 
 fn build_task_definition(
@@ -471,20 +490,23 @@ pub fn schedule_startup_retry(attempt: u8) -> Result<(), String> {
 }
 
 fn apply_elevated_task_action(action: TaskAction, user_sid: &str) -> Result<(), String> {
-    let current_exe = || env::current_exe().map_err(|error| format!("无法找到 YIERBUBU 程序：{error}"));
     match action {
-        TaskAction::Enable => register_task(user_sid, &current_exe()?, TASK_CREATE_OR_UPDATE),
-        TaskAction::Disable => delete_task(user_sid),
-        TaskAction::Migrate => {
-            let exe = current_exe()?;
-            if query_task_state(user_sid)?.needs_migration(&exe) {
-                // If the task was removed since it was queried, an update must not recreate it.
-                register_task(user_sid, &exe, TASK_UPDATE)?;
-                crate::game_mode::log_startup("game-mode autostart migration", "updated");
-            }
-            Ok(())
+        TaskAction::Enable => {
+            let exe = env::current_exe().map_err(|error| format!("无法找到 YIERBUBU 程序：{error}"))?;
+            register_task(user_sid, &exe, TASK_CREATE_OR_UPDATE)
         }
+        TaskAction::Disable => delete_task(user_sid),
     }
+}
+
+fn migrate_elevated_task(user_sid: &str) -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| format!("无法找到 YIERBUBU 程序：{error}"))?;
+    if query_task_state(user_sid)?.needs_migration(&exe) {
+        // If the task was removed since it was queried, an update must not recreate it.
+        register_task(user_sid, &exe, TASK_UPDATE)?;
+        crate::game_mode::log_startup("game-mode autostart migration", "updated");
+    }
+    Ok(())
 }
 
 fn run_elevated_task_action(owner: HWND, action: TaskAction, user_sid: &str) -> Result<(), String> {
@@ -495,7 +517,6 @@ fn run_elevated_task_action(owner: HWND, action: TaskAction, user_sid: &str) -> 
     let action_arg = match action {
         TaskAction::Enable => "enable",
         TaskAction::Disable => "disable",
-        TaskAction::Migrate => "migrate",
     };
     let file: Vec<_> = exe.as_os_str().encode_wide().chain([0]).collect();
     let args: Vec<_> =
@@ -541,7 +562,6 @@ fn run_elevated_task_action(owner: HWND, action: TaskAction, user_sid: &str) -> 
         return Err(match action {
             TaskAction::Enable => "注册游戏模式自启动任务失败，请重试。".into(),
             TaskAction::Disable => "移除游戏模式自启动任务失败，请重试。".into(),
-            TaskAction::Migrate => "迁移游戏模式自启动任务失败，请重试。".into(),
         });
     }
     Ok(())
@@ -556,7 +576,6 @@ pub fn handle_cli_if_present() {
         let action = match args.next().and_then(|arg| arg.into_string().ok()).as_deref() {
             Some("enable") => TaskAction::Enable,
             Some("disable") => TaskAction::Disable,
-            Some("migrate") => TaskAction::Migrate,
             _ => std::process::exit(2),
         };
         let requested_sid = match args.next() {
@@ -604,12 +623,14 @@ pub fn handle_cli_if_present() {
     }
 
     if first == CLI_CLEANUP_ARG {
+        let allow_elevation_prompt =
+            !args.next().is_some_and(|arg| arg == CLI_NO_ELEVATION_PROMPT_ARG);
         if let Ok(user_sid) = current_user_sid() {
             let needs_cleanup = matches!(
                 query_task_state(&user_sid),
                 Ok(TaskState::Enabled { .. } | TaskState::Disabled)
             ) || has_run_value(HKEY_LOCAL_MACHINE);
-            if needs_cleanup {
+            if needs_cleanup && (allow_elevation_prompt || crate::game_mode::is_elevated()) {
                 let _ = run_elevated_task_action(HWND::default(), TaskAction::Disable, &user_sid);
             }
         }
@@ -765,17 +786,21 @@ pub fn current_state() -> WindowsAutostartState {
 fn migrate_after_install() -> Result<(), String> {
     let user_sid = current_user_sid()?;
     if crate::game_mode::is_elevated() {
-        return apply_elevated_task_action(TaskAction::Migrate, &user_sid);
+        return migrate_elevated_task(&user_sid);
     }
     let exe = env::current_exe().map_err(|error| format!("无法找到 YIERBUBU 程序：{error}"))?;
     if query_task_state(&user_sid)?.needs_migration(&exe) {
-        run_elevated_task_action(HWND::default(), TaskAction::Migrate, &user_sid)?;
+        // Never prompt for UAC inside the installer's blocking ExecWait: a windowless
+        // child calling ShellExecuteExW("runas") with HWND=NULL can leave the UAC prompt
+        // hidden behind the frozen NSIS window (or hang passive/silent updates).
+        // The next elevated launch runs sync_elevated_task_path_if_needed() silently.
+        return Err("deferred: installer is not elevated".into());
     }
     Ok(())
 }
 
 pub fn sync_elevated_task_path_if_needed() -> Result<(), String> {
-    apply_elevated_task_action(TaskAction::Migrate, &current_user_sid()?)
+    migrate_elevated_task(&current_user_sid()?)
 }
 
 pub fn apply(owner: HWND, enabled: bool, game_mode: bool) -> Result<WindowsAutostartState, String> {
@@ -844,13 +869,16 @@ mod tests {
     #[test]
     fn migrates_enabled_legacy_task_at_the_same_path() {
         let exe = Path::new(r"D:\Apps\YIERBUBU\yierbubu.exe");
-        let task = |exe_path: &Path, startup_policy_current| TaskState::Enabled {
-            exe_path: Some(exe_path.display().to_string()),
+        let task = |exe_path: &str, startup_policy_current| TaskState::Enabled {
+            exe_path: Some(exe_path.to_string()),
             startup_policy_current,
         };
-        assert!(task(exe, false).needs_migration(exe));
-        assert!(task(Path::new(r"C:\Old\yierbubu.exe"), true).needs_migration(exe));
-        assert!(!task(exe, true).needs_migration(exe));
+        assert!(task(r"D:\Apps\YIERBUBU\yierbubu.exe", false).needs_migration(exe));
+        assert!(task(r"C:\Old\yierbubu.exe", true).needs_migration(exe));
+        assert!(!task(r"D:\Apps\YIERBUBU\yierbubu.exe", true).needs_migration(exe));
+        assert!(!task(r"d:\apps\yierbubu\Yierbubu.exe", true).needs_migration(exe));
+        assert!(!task(r#""D:\Apps\YIERBUBU\yierbubu.exe""#, true).needs_migration(exe));
+        assert!(!task(r"\\?\D:\Apps\YIERBUBU\yierbubu.exe", true).needs_migration(exe));
         assert!(!TaskState::Missing.needs_migration(exe));
         assert!(!TaskState::Disabled.needs_migration(exe));
     }
@@ -886,8 +914,19 @@ mod tests {
             assert!(xml.contains(expected), "missing {expected} in task XML");
         }
 
-        unsafe { definition.Settings().unwrap().SetRestartCount(0).unwrap() };
+        unsafe {
+            definition.Settings().unwrap().SetRestartCount(0).unwrap();
+        }
         assert!(!task_has_startup_policy(&definition).unwrap());
+
+        let without_args = build_task_definition(&service, &user_sid, &exe_path, None).unwrap();
+        unsafe {
+            first_exec_action(&without_args)
+                .unwrap()
+                .SetArguments(&BSTR::new())
+                .unwrap();
+        }
+        assert!(!task_has_startup_policy(&without_args).unwrap());
 
         let retry = build_task_definition(&service, &user_sid, &exe_path, Some(2)).unwrap();
         let mut xml = BSTR::new();

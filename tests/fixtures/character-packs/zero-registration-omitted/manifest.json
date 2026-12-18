@@ -1,0 +1,19 @@
+{
+  "apiVersion": 1,
+  "id": "example.zero.omitted",
+  "name": "零注册省略版",
+  "version": "1.0.0",
+  "author": "YIERBUBU Examples",
+  "members": [
+    {
+      "id": "leaf",
+      "name": "小叶",
+      "model": "characters/a.json"
+    },
+    {
+      "id": "bud",
+      "name": "小芽",
+      "model": "characters/b.json"
+    }
+  ]
+}
