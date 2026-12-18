@@ -1021,6 +1021,7 @@ fn resolve_active_menu_metadata(desktop: &Desktop) -> ActiveMenuMetadata {
                 MenuActionSummary { id: "drumstick".into(), label: "吃鸡腿".into() },
                 MenuActionSummary { id: "tea".into(), label: "喝热茶".into() },
                 MenuActionSummary { id: "boba".into(), label: "喝珍珠奶茶".into() },
+                MenuActionSummary { id: "headStack".into(), label: "叠叠乐".into() },
                 MenuActionSummary { id: "cheekRub".into(), label: "揉脸".into() },
                 MenuActionSummary { id: "stretch".into(), label: "伸懒腰".into() },
                 MenuActionSummary { id: "whistle".into(), label: "吹口哨".into() },
@@ -1955,6 +1956,7 @@ fn rebuild_linux_context_menu(app: &AppHandle, desktop: &Desktop) -> tauri::Resu
             .text("interact-boba", "喝珍珠奶茶")
             .build()?;
         let do_menu = SubmenuBuilder::new(app, "做点啥")
+            .text("interact-head-stack", "叠叠乐")
             .text("interact-cheek-rub", "揉脸")
             .text("interact-stretch", "伸懒腰")
             .text("interact-whistle", "吹口哨")
@@ -2052,6 +2054,7 @@ fn menu_action_for_id(
         "interact-cheek-rub" => MenuAction::Interact(PetInteraction::CheekRub),
         "interact-stretch" => MenuAction::Interact(PetInteraction::Stretch),
         "interact-whistle" => MenuAction::Interact(PetInteraction::Whistle),
+        "interact-head-stack" => MenuAction::Interact(PetInteraction::HeadStack),
         "interact-exclusive" => match character {
             Character::一二 => MenuAction::Interact(PetInteraction::Makeup),
             Character::布布 => MenuAction::Interact(PetInteraction::NosePick),
@@ -2220,6 +2223,7 @@ pub enum PetInteraction {
     CheekRub,
     Stretch,
     Whistle,
+    HeadStack,
     Makeup,
     NosePick,
 }
@@ -3743,6 +3747,10 @@ mod tests {
         assert_eq!(
             menu_action_for_id("interact-whistle", true, false, false, Character::一二),
             Some(MenuAction::Interact(PetInteraction::Whistle))
+        );
+        assert_eq!(
+            menu_action_for_id("interact-head-stack", true, false, false, Character::布布),
+            Some(MenuAction::Interact(PetInteraction::HeadStack))
         );
         assert_eq!(
             menu_action_for_id("interact-exclusive", true, false, false, Character::一二),

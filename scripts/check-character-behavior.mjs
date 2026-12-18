@@ -90,4 +90,28 @@ ctrl.cancelPointer();
 assert.equal(ctrl.sample(3001).size, 0);
 assert.equal(ctrl.isAnimating, false);
 
+// A finite menu/random timeline completes before other actions can replace it.
+const wave = { ...flick, interruptible: false };
+assert(ctrl.startTimeline(wave, 4000, 'menu'));
+ctrl.stopTimeline();
+assert(!ctrl.startPointer(tug));
+assert(!ctrl.startTimeline(sway, 4100, 'idle'));
+ctrl.sample(4159);
+assert(ctrl.isTimelineLocked);
+ctrl.sample(4160);
+assert(!ctrl.isTimelineLocked);
+assert(ctrl.startTimeline(wave, 4200, 'random'));
+assert(ctrl.isTimelineLocked);
+ctrl.reset();
+assert(!ctrl.isTimelineLocked);
+for (const behavior of [
+  { ...flick.behavior, loop: true },
+  { tracks: [{ ...flick.behavior, loop: true }] },
+  { target: 'ear.rotationDeg', keyframes: [[0, 0], [10001, 1]] },
+]) {
+  assert(ctrl.startTimeline({ ...wave, behavior }, 5000, 'menu'));
+  assert(!ctrl.isTimelineLocked);
+  ctrl.stopTimeline();
+}
+
 console.log('PASS C2 behavior math, clamping, spring release, looping/one-shot keyframes, and interrupt cleanup');

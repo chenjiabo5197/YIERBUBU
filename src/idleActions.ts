@@ -1,8 +1,10 @@
 import type { Character } from './bearScene';
+import { BUILTIN_TIMINGS } from './characters/builtin/actions';
 import {
   bell, clamp, clipAboveKeyboard, drawChubbyBearArm, easeInCubic, easeInOutCubic, easeOutBack, easeOutCubic,
   fillRoundRect, mix, oval, plateau, smoothStep,
 } from './drawUtils';
+import { headStackExitPoseAt, headStackPoseAt, type HeadStackPose } from './headStackMotion';
 import { stretchEnterMs, stretchExitPoseAt, stretchPoseAt, type StretchPose } from './stretchMotion';
 import { whistleEnterMs, whistleExitPoseAt, whistlePoseAt, type WhistlePose } from './whistle';
 import { makeupExitPoseAt, makeupPoseAt, type MakeupPose } from './makeupMotion';
@@ -17,10 +19,7 @@ export type IdleKind = 'fishing' | DeskIdleKind;
 export const idleDelayMs = 2 * 60_000;
 export const deepSleepIdleMs = 8 * 60_000;
 export const deskIdleFrameMs = 33;
-export const shortIdleMinMs = 25_000;
-export const shortIdleMaxMs = 45_000;
-export const shortIdleTriggerChance = 0.35;
-export const shortIdleCooldownMs = 3 * 60_000;
+export const { shortIdleMinMs, shortIdleMaxMs, shortIdleTriggerChance, shortIdleCooldownMs } = BUILTIN_TIMINGS;
 
 const phoneEnterMs = 1_650;
 const phoneExitMs = 650;
@@ -37,7 +36,7 @@ const sleepExitMs = 950;
 export const teaDurationMs = teaEnterMs + teaCycleMs;
 export const bobaDurationMs = bobaEnterMs + bobaCycleMs * bobaCycles;
 
-export const deskIdleEnterMs: Record<DeskIdleKind, number> = {
+export const deskIdleEnterMs: Record<Exclude<DeskIdleKind, 'headStack'>, number> = {
   phone: phoneEnterMs,
   tea: teaEnterMs,
   boba: bobaEnterMs,
@@ -135,6 +134,7 @@ export type BearIdlePose =
   | { kind: 'sleep'; pose: SleepPose };
 
 export type DeskIdlePose = BearIdlePose
+  | { kind: 'headStack'; pose: HeadStackPose }
   | { kind: 'cheekRub'; pose: CheekRubPose }
   | { kind: 'stretch'; pose: StretchPose }
   | { kind: 'makeup'; pose: MakeupPose };
@@ -642,6 +642,7 @@ export function deskIdlePoseAt(kind: DeskIdleKind, elapsedMs: number, character:
   if (kind === 'noodle') return { kind: 'noodle', pose: noodlePoseAt(elapsedMs) };
   if (kind === 'drumstick') return { kind: 'drumstick', pose: drumstickPoseAt(elapsedMs) };
   if (kind === 'cheekRub') return { kind: 'cheekRub', pose: cheekRubPoseAt(elapsedMs) };
+  if (kind === 'headStack') return { kind, pose: headStackPoseAt(character, elapsedMs) };
   if (kind === 'stretch') return { kind: 'stretch', pose: stretchPoseAt(character, elapsedMs) };
   if (kind === 'whistle') {
     const pose = whistlePoseAt(elapsedMs);
@@ -682,6 +683,10 @@ export function deskIdleExitPoseAt(from: DeskIdlePose, exitElapsedMs: number): D
   if (from.kind === 'cheekRub') {
     const pose = cheekRubExitPoseAt(exitElapsedMs, from.pose);
     return pose ? { kind: 'cheekRub', pose } : null;
+  }
+  if (from.kind === 'headStack') {
+    const pose = headStackExitPoseAt(from.pose, exitElapsedMs);
+    return pose ? { kind: 'headStack', pose } : null;
   }
   if (from.kind === 'stretch') {
     const pose = stretchExitPoseAt(from.pose, exitElapsedMs);

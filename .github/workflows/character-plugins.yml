@@ -51,6 +51,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Select Google Chrome for headless checks
+        run: |
+          browser="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$browser" --version
+          echo "BROWSER_BIN=$browser" >> "$GITHUB_ENV"
+
       - name: Run character plugin & Stage G automated verification
         run: |
           set -euo pipefail

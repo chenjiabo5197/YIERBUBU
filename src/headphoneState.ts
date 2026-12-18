@@ -16,12 +16,13 @@ export type HeadphoneFrameState =
   | { readonly kind: 'wearing'; readonly color?: AirPodsMaxColor | null }
   | { readonly kind: 'transition'; readonly progress: number; readonly reverse: boolean; readonly color?: AirPodsMaxColor | null };
 
-// 短动作中揉脸、伸懒腰、补妆以及全部长待机（摸鱼、玩手机、趴睡）需先摘下耳机；
+// 叠叠乐由同伴拨掉戴好的耳机，其余不兼容动作需先自行摘下。
 // 喝热茶、喝奶茶、吃泡面、吃鸡腿、吹口哨、抠鼻屎可直接戴着耳机执行。
 export function actionRequiresHeadphonesOff(kind: IdleKind): boolean {
   return (
     kind === 'cheekRub'
     || kind === 'stretch'
+    || kind === 'headStack'
     || kind === 'makeup'
     || kind === 'fishing'
     || kind === 'phone'
@@ -94,10 +95,11 @@ export class HeadphoneController {
   }
 
   // 当即将触发必须摘下耳机的动作时调用：
-  // 返回 true 表示当前正在佩戴或收放过渡中，需等待摘下完成后再启动该动作；
-  // 返回 false 表示耳机已经完全摘下（off），可直接立即启动。
+  // 返回 true 表示需等摘下完成后再启动该动作。
+  // 返回 false 表示可立即启动，由动作接管或耳机已摘下。
   requestTakeOffFor(action: PendingAfterTakeOff, now: number): boolean {
     this.advance(now);
+    if (action.kind === 'idle' && action.idleKind === 'headStack' && this.isVisiblyWorn()) return false;
     if (this.phase === 'off' || (this.phase === 'puttingOn' && this.progress <= 0.001)) {
       this.phase = 'off';
       this.progress = 0;
@@ -134,8 +136,13 @@ export class HeadphoneController {
 
   // 当出场动画、需摘耳机的动作、休息提醒或交班切换全部结束后调用。
   onBlockerFinished(now: number, stillBlocked: boolean): boolean {
-    if (stillBlocked || this.pending || this.phase !== 'off') return false;
-    if (this.desired && this.pausedForBlocker) {
+    if (stillBlocked || this.pending) return false;
+    // 探头时关闭耳机，若同伴还没拍到就退场，按最新偏好自行摘下。
+    if (this.phase === 'wearing' && !this.desired) {
+      this.startTakeOff(now);
+      return true;
+    }
+    if (this.phase === 'off' && this.desired && this.pausedForBlocker) {
       this.pausedForBlocker = false;
       this.startPutOn(now);
       return true;

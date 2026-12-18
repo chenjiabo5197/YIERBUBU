@@ -16,45 +16,16 @@
  *   node scripts/check-pack-stress-and-recovery.mjs [--browser <path>]
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findBrowserBinary, launchChrome } from './headless-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-
-function findBrowserBinary(explicitPath) {
-  if (explicitPath && fs.existsSync(explicitPath)) return explicitPath;
-  const home = os.homedir();
-  const pwRoots = [
-    process.env.PLAYWRIGHT_BROWSERS_PATH,
-    path.join(home, '.cache', 'ms-playwright'),
-    path.join(home, 'Library', 'Caches', 'ms-playwright'),
-  ].filter(Boolean);
-  for (const root of pwRoots) {
-    if (!fs.existsSync(root)) continue;
-    const dirs = fs.readdirSync(root).filter((d) => d.startsWith('chromium-'));
-    dirs.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    for (const dir of dirs) {
-      for (const rel of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium']) {
-        const candidate = path.join(root, dir, rel);
-        if (fs.existsSync(candidate)) return candidate;
-      }
-    }
-  }
-  for (const name of ['chromium', 'chromium-browser', 'google-chrome']) {
-    try {
-      const resolved = execFileSync('which', [name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (resolved) return resolved;
-    } catch {
-      // ignore
-    }
-  }
-  throw new Error('No Chromium/Chrome binary found.');
-}
 
 function buildLimitLegalModel(seed, deviceTheme) {
   const layers = [];
@@ -186,47 +157,6 @@ class CdpClient {
   close() {
     this.ws.close();
   }
-}
-
-async function launchChrome(browserPath) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yierbubu-f2-chrome-'));
-  const proc = spawn(
-    browserPath,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
-  );
-  const wsEndpoint = await new Promise((resolve, reject) => {
-    let stderr = '';
-    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for Chrome:\n${stderr}`)), 15000);
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString();
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
-        clearTimeout(timeout);
-        resolve(match[1]);
-      }
-    });
-    proc.on('exit', (code) => {
-      clearTimeout(timeout);
-      reject(new Error(`Chrome exited early (${code}):\n${stderr}`));
-    });
-  });
-  const port = new URL(wsEndpoint).port;
-  return {
-    port,
-    close: () => {
-      proc.kill('SIGKILL');
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    },
-  };
 }
 
 function buildHarnessTs() {
@@ -561,7 +491,7 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
   } finally {
     cdp?.close();
-    chrome?.close();
+    await chrome?.close();
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -319,7 +319,7 @@ const rubEyes = new Path2D(`
 const rubMouth = new Path2D('M 94 106.8 C 96 104.7 98.5 104.7 100.6 106.7');
 const sweatDrop = new Path2D('M -2.5 -1.8 C -3.1 0.5 -1.8 3.3 0.3 3.3 C 2.5 3.3 3.2 0.8 1.8 -2.3');
 
-function drawBubuEar(ctx: CanvasRenderingContext2D, x: number, tilt: number, y: number): void {
+export function drawBubuEar(ctx: CanvasRenderingContext2D, x: number, tilt: number, y: number): void {
   ctx.fillStyle = ink;
   oval(ctx, x, y, 16, 16.5, tilt);
   ctx.fillStyle = colors.布布.fur;

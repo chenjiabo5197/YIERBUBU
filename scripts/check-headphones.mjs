@@ -38,8 +38,23 @@ const {
 for (const keep of ['tea', 'boba', 'noodle', 'drumstick', 'whistle', 'nosePick']) {
   assert.equal(actionRequiresHeadphonesOff(keep), false, `${keep} should keep wearing headphones`);
 }
-for (const off of ['cheekRub', 'stretch', 'makeup', 'fishing', 'phone', 'sleep']) {
-  assert.equal(actionRequiresHeadphonesOff(off), true, `${off} must take off headphones first`);
+for (const off of ['cheekRub', 'stretch', 'headStack', 'makeup', 'fishing', 'phone', 'sleep']) {
+  assert.equal(actionRequiresHeadphonesOff(off), true, `${off} needs headphones off during the main pose`);
+}
+
+// A worn pair stays on for the peek. The visitor knocks it off before landing.
+{
+  const hp = new HeadphoneController();
+  hp.initFromPreference(true, 0, false, 'purple');
+  const action = { kind: 'idle', idleKind: 'headStack', manual: true };
+  assert.equal(hp.requestTakeOffFor(action, HEADPHONE_PUT_ON_MS), false);
+  assert.deepEqual(hp.frameState(), { kind: 'wearing', color: 'purple' });
+  assert.equal(hp.pending, null);
+  hp.resetToOff();
+  assert.equal(hp.onBlockerFinished(3000, true), false);
+  assert.equal(hp.onBlockerFinished(8000, false), true);
+  hp.advance(8000 + HEADPHONE_PUT_ON_MS);
+  assert.deepEqual(hp.frameState(), { kind: 'wearing', color: 'purple' });
 }
 
 // 2. Startup persistence: waits for entrance animation, then automatically puts on headphones

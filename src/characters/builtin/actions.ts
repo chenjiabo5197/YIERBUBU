@@ -1,3 +1,4 @@
+import { headStackDurationMs } from '../../headStackMotion';
 import type { ActionRegistration, Handoff } from '../types';
 import { BUILTIN_MEMBER_BUBU, BUILTIN_MEMBER_YIER } from './catalog';
 
@@ -10,13 +11,15 @@ export const BUILTIN_TIMINGS = Object.freeze({
   idleDelayMs: 2 * 60_000,
   deepSleepIdleMs: 8 * 60_000,
   shortIdleMinMs: 25_000,
-  shortIdleTriggerChance: 0.35,
+  shortIdleMaxMs: 45_000,
+  shortIdleTriggerChance: 0.5,
   shortIdleCooldownMs: 3 * 60_000,
   teaDurationMs: 1_250 + 5_350,
   bobaDurationMs: 1_150 + 1_080 * 5,
   noodleDurationMs: 7_800,
   drumstickDurationMs: 7_200,
   cheekRubDurationMs: 740 + 840 * 3,
+  headStackDurationMs,
   stretchDurationMs: 5_160,
   whistleDurationMs: 5_200,
   makeupDurationMs: 3_560,
@@ -74,6 +77,16 @@ const BUILTIN_SHARED_ACTIONS: readonly ActionRegistration[] = Object.freeze([
     label: '吃鸡腿',
     triggers: Object.freeze([Object.freeze({ type: 'menu' as const, label: '吃鸡腿' })]),
     behavior: Object.freeze({ kind: 'builtin' as const, handler: 'drumstick', durationMs: BUILTIN_TIMINGS.drumstickDurationMs }),
+  }),
+  Object.freeze({
+    id: 'headStack',
+    label: '叠叠乐',
+    interruptible: false,
+    triggers: Object.freeze([
+      Object.freeze({ type: 'menu' as const, label: '叠叠乐' }),
+      randomTrigger(2),
+    ]),
+    behavior: Object.freeze({ kind: 'builtin' as const, handler: 'headStack', durationMs: BUILTIN_TIMINGS.headStackDurationMs }),
   }),
   Object.freeze({
     id: 'cheekRub',

@@ -1,5 +1,5 @@
 import type {
-  ActionRegistration, Behavior, HoldInterval, KeyframePoint, PointerBehavior, ReleaseSpec, TimelineBehavior,
+  ActionRegistration, Behavior, HoldInterval, KeyframePoint, PointerBehavior, ReleaseSpec, TimelineBehavior, Trigger,
 } from './types';
 
 export interface LayerTransformDelta {
@@ -149,6 +149,17 @@ export function timelineDurationMs(behavior: TimelineBehavior): number {
     maxKey = behavior.keyframes[behavior.keyframes.length - 1][0];
   }
   return behavior.durationMs !== undefined ? Math.max(behavior.durationMs, maxKey) : maxKey;
+}
+
+export const maxTransitionDurationMs = 10_000;
+
+export function requiresCompletion(action: ActionRegistration | undefined): boolean {
+  if (action?.interruptible !== false) return false;
+  const { behavior } = action;
+  if (behavior.kind === 'builtin') return Boolean(behavior.durationMs);
+  // External tracks can loop independently or have keyframes beyond durationMs.
+  return isTimelineBehavior(behavior) && !behavior.loop && !behavior.tracks?.some(track => track.loop)
+    && timelineDurationMs(behavior) <= maxTransitionDurationMs;
 }
 
 export function holdDeadlineInIntervals(
@@ -342,6 +353,7 @@ interface ActiveTimelineState {
   readonly action: ActionRegistration;
   readonly behavior: TimelineBehavior;
   readonly startedAtMs: number;
+  readonly requiresCompletion: boolean;
 }
 
 export class BehaviorController {
@@ -356,6 +368,10 @@ export class BehaviorController {
     return this.timelineState?.action.id ?? null;
   }
 
+  get isTimelineLocked(): boolean {
+    return this.timelineState?.requiresCompletion ?? false;
+  }
+
   get isPointerActive(): boolean {
     return this.pointerState !== null && !this.pointerState.releasingFrom;
   }
@@ -365,7 +381,7 @@ export class BehaviorController {
   }
 
   startPointer(action: ActionRegistration): boolean {
-    if (!isPointerBehavior(action.behavior)) return false;
+    if (this.isTimelineLocked || !isPointerBehavior(action.behavior)) return false;
     // Gesture preempts competing automatic timeline actions.
     this.timelineState = null;
     this.pointerState = {
@@ -397,20 +413,21 @@ export class BehaviorController {
     this.pointerState = null;
   }
 
-  startTimeline(action: ActionRegistration, nowMs: number): boolean {
-    if (!isTimelineBehavior(action.behavior)) return false;
+  startTimeline(action: ActionRegistration, nowMs: number, source?: Trigger['type']): boolean {
+    if (this.isTimelineLocked || !isTimelineBehavior(action.behavior)) return false;
     // Do not interrupt an active pointer drag.
     if (this.isPointerActive) return false;
     this.timelineState = {
       action,
       behavior: action.behavior,
       startedAtMs: nowMs,
+      requiresCompletion: (source === 'menu' || source === 'random') && requiresCompletion(action),
     };
     return true;
   }
 
   stopTimeline(): void {
-    this.timelineState = null;
+    if (!this.isTimelineLocked) this.timelineState = null;
   }
 
   reset(): void {

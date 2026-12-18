@@ -6,10 +6,11 @@ import { drawCheekPinchFrame } from '../../cheekPinch';
 import { drawCheekRubFrame } from '../../cheekRub';
 import { drawCharacterSwitch, switchHoldUntil } from '../../characterSwitch';
 import { smoothStep } from '../../drawUtils';
-import { isAirPodsMaxColor } from '../../accessories';
+import { resolveAirPodsMaxColor } from '../../accessories';
 import { drawEntrance, entranceMs } from '../../entrance';
 import { drawExit, exitHoldUntil, exitMs } from '../../exit';
 import { drawHeadphoneTransitionFrame } from '../../headphones';
+import { drawHeadStackFrame } from '../../headStack';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from '../../fishing';
 import { fishingChairMotion, fishingEnterMs, fishingHandoff } from '../../fishingChairMotion';
 import type { DeskIdlePose } from '../../idleActions';
@@ -26,7 +27,6 @@ import { BUILTIN_MEMBER_BUBU, BUILTIN_MEMBER_YIER, BUILTIN_PACK_ID } from './cat
 
 const fishingCycleStartMs = fishingEnterMs * fishingHandoff;
 const fishingEntryOffsetMs = 62;
-const restingChair = fishingChairMotion(0);
 
 function builtinMemberToLegacyCharacter(memberId: string): Character {
   if (memberId === BUILTIN_MEMBER_BUBU) return '布布';
@@ -86,13 +86,13 @@ export function createBuiltinPackRuntime(): PackRuntime {
 
     // 1.5 Headphone put-on / take-off transition (uses both bear arms cleanly)
     const hp = frame.headphones ?? null;
-    const hpColor = hp && isAirPodsMaxColor(hp.color) ? hp.color : null;
+    const hpColor = hp ? resolveAirPodsMaxColor(character, hp.color) : null;
     if (hp?.kind === 'transition') {
       return headHitAreaToRegions(
         drawHeadphoneTransitionFrame(ctx, workstation, character, hp.progress, hp.reverse, hpColor),
       );
     }
-    const wearingHeadphones = hp?.kind === 'wearing';
+    const wearingHeadphones = hpColor !== null;
 
     // 2. Exclusive cheek pinch gesture
     if (frame.cheekPinch && frame.cheekPinch.amount > 0) {
@@ -101,8 +101,12 @@ export function createBuiltinPackRuntime(): PackRuntime {
       );
     }
 
-    // 3. Dedicated desk idle renderers (makeup, cheekRub, stretch)
+    // 3. Dedicated desk idle renderers
     const deskIdle = (frame.deskIdle ?? null) as DeskIdlePose | null;
+    if (deskIdle?.kind === 'headStack') {
+      drawHeadStackFrame(ctx, workstation, character, deskIdle.pose, hpColor);
+      return [];
+    }
     if (deskIdle?.kind === 'makeup') {
       return headHitAreaToRegions(drawMakeupFrame(ctx, workstation, deskIdle.pose));
     }
@@ -147,7 +151,7 @@ export function createBuiltinPackRuntime(): PackRuntime {
       const area = drawBearScene(
         ctx, leftPaw, rightPaw, workstation, character, frame.facing,
         frame.headRub, frame.sweat,
-        fishing.amount === 0 ? restingChair : fishingChairMotion(fishing.amount),
+        fishingChairMotion(fishing.amount),
         1, null, false, frame.gazeOffset, frame.typingOffset,
       );
       return headHitAreaToRegions(area);

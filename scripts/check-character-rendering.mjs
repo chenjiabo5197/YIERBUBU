@@ -12,12 +12,13 @@
  *     [--mode full|quick] [--browser <path>] [--failure-dir <dir>] [--self-test] [--json]
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findBrowserBinary, launchChrome } from './headless-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -63,73 +64,6 @@ function gitRevParse(rev) {
     cwd: REPO_ROOT,
     encoding: 'utf8',
   }).trim();
-}
-
-function findBrowserBinary(explicitPath) {
-  if (explicitPath) {
-    if (!fs.existsSync(explicitPath)) {
-      throw new Error(`Specified browser does not exist: ${explicitPath}`);
-    }
-    return explicitPath;
-  }
-
-  const candidates = [];
-
-  // 1. Playwright cached Chromium (Linux/macOS/Windows)
-  const home = os.homedir();
-  const pwRoots = [
-    process.env.PLAYWRIGHT_BROWSERS_PATH,
-    path.join(home, '.cache', 'ms-playwright'),
-    path.join(home, 'Library', 'Caches', 'ms-playwright'),
-    path.join(process.env.LOCALAPPDATA || '', 'ms-playwright'),
-  ].filter(Boolean);
-
-  for (const root of pwRoots) {
-    if (!fs.existsSync(root)) continue;
-    const dirs = fs.readdirSync(root).filter((d) => d.startsWith('chromium-') || d.startsWith('chromium_headless_shell-'));
-    // Prefer full chromium over headless_shell, newest revision first.
-    dirs.sort((a, b) => {
-      const aFull = a.startsWith('chromium-') ? 0 : 1;
-      const bFull = b.startsWith('chromium-') ? 0 : 1;
-      if (aFull !== bFull) return aFull - bFull;
-      return b.localeCompare(a, undefined, { numeric: true });
-    });
-    for (const dir of dirs) {
-      for (const rel of [
-        'chrome-linux64/chrome',
-        'chrome-linux/chrome',
-        'chrome-headless-shell-linux64/chrome-headless-shell',
-        'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
-        'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium',
-        'chrome-win/chrome.exe',
-      ]) {
-        candidates.push(path.join(root, dir, rel));
-      }
-    }
-  }
-
-  // 2. System Chrome / Chromium / Edge
-  for (const name of ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'microsoft-edge']) {
-    try {
-      const resolved = execFileSync('which', [name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (resolved) candidates.push(resolved);
-    } catch {
-      // not on PATH
-    }
-  }
-  candidates.push(
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  );
-
-  for (const candidate of candidates) {
-    if (candidate && fs.existsSync(candidate)) return candidate;
-  }
-  throw new Error(
-    'No Chromium/Chrome/Edge binary found. Install Playwright Chromium or set BROWSER_BIN / --browser <path>.',
-  );
 }
 
 function prepareSourceTree(spec, workDir, label) {
@@ -1239,57 +1173,11 @@ async function runInHeadlessBrowser(browserBin, htmlContent) {
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}/`;
 
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yierbubu-a1-chrome-'));
-  const proc = spawn(
-    browserBin,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--no-first-run',
-      '--no-default-browser-check',
-      `--user-data-dir=${userDataDir}`,
-      '--force-device-scale-factor=1',
-      '--window-size=1280,900',
-      '--remote-debugging-port=0',
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-
-  let ws = null;
+  let chrome;
+  let ws;
   try {
-    const browserWsUrl = await new Promise((resolve, reject) => {
-      let stderr = '';
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error(`Timed out waiting for Chromium DevTools endpoint.\n${stderr}`));
-        }
-      }, 15_000);
-
-      proc.on('exit', (code) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          reject(new Error(`Chromium exited early with code ${code}.\n${stderr}`));
-        }
-      });
-
-      proc.stderr.on('data', (chunk) => {
-        stderr += chunk.toString();
-        const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-        if (match && !settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(match[1]);
-        }
-      });
-    });
-
-    const listUrl = browserWsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*/, '/json/list');
+    chrome = await launchChrome(browserBin, ['--force-device-scale-factor=1', '--window-size=1280,900']);
+    const listUrl = `http://127.0.0.1:${chrome.port}/json/list`;
     const targets = await (await fetch(listUrl)).json();
     const pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl) || targets[0];
     if (!pageTarget?.webSocketDebuggerUrl) {
@@ -1361,9 +1249,8 @@ async function runInHeadlessBrowser(browserBin, htmlContent) {
     return JSON.parse(evalRes.result.value);
   } finally {
     if (ws && ws.readyState === WebSocket.OPEN) ws.close();
-    proc.kill('SIGTERM');
+    await chrome?.close();
     await new Promise((resolve) => server.close(resolve));
-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
   }
 }
 

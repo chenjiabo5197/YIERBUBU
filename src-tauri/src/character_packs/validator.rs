@@ -2343,6 +2343,14 @@ pub fn validate_vector_pack(
                             None
                         };
 
+                        if a_obj.get("interruptible").is_some_and(|v| !v.is_boolean()) {
+                            issues.push(ValidationIssue::new(
+                                "ERR_INVALID_TYPE",
+                                format!("{item_field}.interruptible"),
+                                "interruptible must be a boolean",
+                            ));
+                            continue;
+                        }
                         let Some(triggers_arr) = a_obj.get("triggers").and_then(Value::as_array) else {
                             issues.push(ValidationIssue::new(
                                 "ERR_INVALID_TRIGGER",

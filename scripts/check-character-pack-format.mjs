@@ -45,6 +45,11 @@ for (const dirName of positivePacks) {
     const aLayers = result.value.models['characters/a.json'].layers.map((l) => l.id);
     const bLayers = result.value.models['characters/b.json'].layers.map((l) => l.id);
     assert.notDeepEqual(aLayers, bLayers, 'sprouts-full members must have distinct layer silhouettes');
+    const invalid = structuredClone(manifest);
+    invalid.members[0].actions[0].interruptible = 'false';
+    const rejected = validateVectorPack(invalid, models);
+    assert(!rejected.ok && rejected.issues.some(issue => issue.code === 'ERR_INVALID_TYPE'
+      && issue.field === 'manifest.members[0].actions[0].interruptible'));
   }
 }
 

@@ -26,45 +26,16 @@
  *   node scripts/check-desktop-ui.mjs [--browser <path>]
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findBrowserBinary, launchChrome } from './headless-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-
-function findBrowserBinary(explicitPath) {
-  if (explicitPath && fs.existsSync(explicitPath)) return explicitPath;
-  const home = os.homedir();
-  const pwRoots = [
-    process.env.PLAYWRIGHT_BROWSERS_PATH,
-    path.join(home, '.cache', 'ms-playwright'),
-    path.join(home, 'Library', 'Caches', 'ms-playwright'),
-  ].filter(Boolean);
-  for (const root of pwRoots) {
-    if (!fs.existsSync(root)) continue;
-    const dirs = fs.readdirSync(root).filter((d) => d.startsWith('chromium-'));
-    dirs.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    for (const dir of dirs) {
-      for (const rel of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium']) {
-        const candidate = path.join(root, dir, rel);
-        if (fs.existsSync(candidate)) return candidate;
-      }
-    }
-  }
-  for (const name of ['chromium', 'chromium-browser', 'google-chrome']) {
-    try {
-      const resolved = execFileSync('which', [name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (resolved) return resolved;
-    } catch {
-      // ignore
-    }
-  }
-  throw new Error('No Chromium/Chrome binary found.');
-}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -128,47 +99,6 @@ class CdpClient {
   close() {
     this.ws.close();
   }
-}
-
-async function launchChrome(browserPath) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yierbubu-ui-chrome-'));
-  const proc = spawn(
-    browserPath,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--disable-dev-shm-usage',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${userDataDir}`,
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
-  );
-  const wsEndpoint = await new Promise((resolve, reject) => {
-    let stderr = '';
-    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for Chrome DevTools:\n${stderr}`)), 15000);
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString();
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
-        clearTimeout(timeout);
-        resolve(match[1]);
-      }
-    });
-    proc.on('exit', (code) => {
-      clearTimeout(timeout);
-      reject(new Error(`Chrome exited early (${code}):\n${stderr}`));
-    });
-  });
-  const port = new URL(wsEndpoint).port;
-  return {
-    port,
-    close: () => {
-      proc.kill('SIGKILL');
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    },
-  };
 }
 
 async function withPage(port, width, height, initScript, fn) {
@@ -319,6 +249,59 @@ function installPetMock(pack) {
       tick(6000);
       wearing('一二');
 
+      // Track the silver band in canvas coordinates, including its motion after contact.
+      const stroke = ctx.stroke;
+      let bandY;
+      ctx.stroke = function (...args) {
+        if (this.strokeStyle === '#f2f4f8' && this.lineWidth === 6) {
+          bandY = this.getTransform().transformPoint({ x: 119, y: 91 }).y / canvas.height;
+        }
+        return stroke.apply(this, args);
+      };
+      emit('pet-interact', 'headStack');
+      check(label().includes('叠叠乐'), 'Head stack waited for a separate take-off');
+      tick(620);
+      check(bandY > 0 && bandY < 0.6, 'Headphones missing during peek');
+      const wornY = bandY;
+      tick(180);
+      check(bandY > wornY + 0.15, 'Visitor did not knock headphones down toward the keyboard');
+      tick(260);
+      bandY = undefined;
+      tick(500);
+      check(bandY === undefined, 'Headphones returned before landing');
+      ctx.stroke = stroke;
+      // Sample the middle of each 80 ms slot, starting at 1520 + 40 ms.
+      const painted = [];
+      const firstStackFrame = frames;
+      const drawImage = ctx.drawImage;
+      ctx.drawImage = () => { throw new Error('Head stack must use vector paths'); };
+      for (let i = 0; i < 36; i++) {
+        if (i) tick(80);
+        painted.push(canvas.toDataURL());
+      }
+      ctx.drawImage = drawImage;
+      check(frames - firstStackFrame === 35, 'Head stack redrew between poses');
+      check(new Set(painted.slice(0, 5)).size === 5, 'Missing head stack poses');
+      check(painted.every((p, i) => p === painted[i % 6]), 'Head stack timing drifted');
+      tick(1300);
+      check(label().includes('戴上耳机'), 'Headphones did not resume after the visitor left');
+      tick(2000);
+      wearing('一二');
+
+      // A new menu choice waits for the entire exit, including the return to the wall.
+      emit('pet-interact', 'headStack');
+      tick(800);
+      emit('pet-interact', 'tea');
+      check(label().includes('叠叠乐'), 'Menu interrupted the falling headset');
+      tick(4100);
+      emit('pet-interact', 'cheekRub');
+      tick(500);
+      check(!label().includes('揉脸') && !label().includes('喝热茶'), 'Menu interrupted the return jump');
+      tick(300);
+      check(label().includes('正在揉脸'), 'Last menu choice did not run after head stack');
+      tick(9000);
+      wearing('一二');
+
       emit('pet-interact', 'cheekRub');
       check(label().includes('摘下耳机'), 'Manual action skipped take-off');
       // Take-off ends at 1550 ms. Input at 1551 ms precedes the next 16 ms frame.
@@ -368,11 +351,76 @@ function installPetMock(pack) {
       tick(9000);
       wearing('布布');
 
+      // Changing the preference during the peek must not start a second take-off or put-on.
+      emit('pet-interact', 'headStack');
+      tick(550);
+      emit('pet-preferences', { ...prefs, accessories: { 'builtin:airpodsMax': { enabled: false } } });
+      tick(250);
+      check(label().includes('叠叠乐'), 'Accessory preference interrupted the peek');
+      tick(7000);
+      check(label() === '布布坐在键盘和鼠标前', 'Disabled headphones came back');
+      emit('pet-preferences', prefs);
+      tick(2200);
+      wearing('布布');
+
       emit('pet-input', { kind: 'activity' });
       tick(125000);
       check(label().includes('玩手机'), 'Long idle did not start, got ' + label());
       emit('pet-input', { kind: 'activity' });
       tick(4000);
+      wearing('布布');
+
+      // After cooldown, a roll at the 50% threshold must skip the entire idle period.
+      tick(55000);
+      emit('pet-input', { kind: 'activity' });
+      Math.random = () => 0.5;
+      for (let elapsed = 0; elapsed < 45000; elapsed += 1000) {
+        tick(1000);
+        wearing('布布');
+      }
+      const triggerRandomStack = () => {
+        emit('pet-input', { kind: 'activity' });
+        Math.random = () => 0.4; // Pass the shared roll and pick headStack in [4/13, 6/13).
+        tick(24999);
+        wearing('布布');
+        tick(1);
+        for (let elapsed = 25000; elapsed < 45000 && !label().includes('叠叠乐'); elapsed += 100) tick(100);
+        check(label().includes('叠叠乐'), 'Idle did not trigger head stack');
+        Math.random = () => 0.9;
+      };
+      triggerRandomStack();
+      tick(1000);
+      emit('pet-input', { kind: 'activity' });
+      emit('pet-input', { kind: 'mouse', dx: 30, dy: 10 });
+      tick(1600);
+      emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: true });
+      check(label().includes('叠叠乐'), 'Input interrupted a random head stack');
+      check(!document.querySelector('#key-projections').childElementCount, 'Typing leaked into head stack');
+      emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: false });
+      tick(2200);
+      emit('pet-input', { kind: 'activity' });
+      tick(300);
+      check(!label().includes('戴上耳机'), 'Input skipped the return jump');
+      tick(2600);
+      wearing('布布');
+
+      // Input during the peek must not cancel the swat or override the accessory preference.
+      tick(90000);
+      emit('pet-input', { kind: 'activity' });
+      tick(90000);
+      triggerRandomStack();
+      tick(400);
+      emit('pet-preferences', { ...prefs, accessories: { 'builtin:airpodsMax': { enabled: false } } });
+      emit('pet-input', { kind: 'activity' });
+      tick(3000);
+      check(label().includes('叠叠乐'), 'Activity interrupted the peek');
+      tick(2500);
+      check(label() === '布布坐在键盘和鼠标前', 'Head stack ignored disabled headphones');
+      emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: true });
+      check(document.querySelector('#key-projections').childElementCount > 0, 'Head stack kept keyboard locked');
+      emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: false });
+      emit('pet-preferences', prefs);
+      tick(2200);
       wearing('布布');
 
       emit('pet-interact', 'stretch');
@@ -382,6 +430,23 @@ function installPetMock(pack) {
       check(label().includes('喝热茶'), 'Superseded action displaced the new menu selection');
       tick(6000);
       wearing('布布');
+
+      emit('pet-interact', 'headStack');
+      tick(500);
+      emit('pet-interact', 'tea');
+      await switchTo('yier');
+      tick(3600);
+      check(label().includes('叠叠乐'), 'Handoff interrupted head stack');
+      tick(1700);
+      check(label().includes('正在交接给一二'), 'Handoff did not start after head stack');
+      tick(7000);
+      wearing('一二');
+
+      emit('pet-interact', 'headStack');
+      tick(800);
+      emit('pet-exit');
+      tick(3000);
+      check(confirmations.length === 1, 'Exit replayed take-off after the headphones were knocked off');
       return frames;
     }
     ready();
@@ -391,12 +456,15 @@ function installPetMock(pack) {
     check(!translated(21), 'Entrance did not finish');
     tick(1040);
     check(translated(17), 'Random action did not run');
-    tick(1160);
+    emit('pet-input', { kind: 'activity' });
+    tick(48);
+    check(translated(17), 'Input interrupted a protected random timeline');
+    tick(1112);
     check(!translated(17), 'Random action ignored cooldown');
     const beforeBlink = frames;
     tick(130);
     check(frames > beforeBlink + 2, 'No blink while sitting still');
-    tick(800);
+    tick(1800);
     check(translated(13), 'Idle threshold ignored');
     tick(500);
     check(translated(13), 'Looping idle ended');
@@ -420,6 +488,19 @@ function installPetMock(pack) {
         clientY: rect.top + 218 * rect.height / 500,
       }));
     };
+    emit('pet-interact', { actionId: 'wave', version });
+    tick(48);
+    pointer('pointerdown');
+    pointer('pointerup');
+    emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: true });
+    emit('pet-input', { kind: 'backgroundKey', code: 'KeyA', down: false });
+    emit('pet-interact', { actionId: 'wave', version });
+    emit('pet-interact', { actionId: 'nod', version });
+    tick(144);
+    check(translated(15), 'Input or another menu action interrupted a protected timeline');
+    tick(128);
+    check(translated(19), 'Last queued menu action did not start after the timeline');
+    emit('pet-input', { kind: 'activity' });
     pointer('pointerdown');
     pointer('pointerup');
     tick(48);
@@ -437,8 +518,12 @@ function installPetMock(pack) {
     pointer('pointerup', 16);
     tick(300);
     check(hats.join() === '#f30123', 'Outgoing accessory missing before handoff');
+    emit('pet-interact', { actionId: 'wave', version });
+    emit('pet-interact', { actionId: 'nod', version });
     await switchTo('bud');
-    tick(240);
+    tick(160);
+    check(translated(15), 'Handoff interrupted a protected timeline');
+    tick(320);
     check(translated(-18), 'Missing directional handoff');
     check(hats.join() === '#f30123,#3102ff', 'Handoff mixed member colors or lost the partner accessory');
     tick(400);
@@ -505,7 +590,8 @@ async function checkPetHost(port, baseUrl) {
     action('enter', { type: 'entrance' }, 21, 400),
     action('leave', { type: 'exit' }, 31, 5000),
     action('sway', { type: 'idle', afterMs: 3000, loop: true }, 13),
-    action('flick', { type: 'random', intervalMs: 1000, chance: 1, cooldownMs: 9000 }, 17),
+    { ...action('flick', { type: 'random', intervalMs: 1000, chance: 1, cooldownMs: 9000 }, 17), interruptible: false },
+    { ...action('wave', { type: 'menu' }, 15), interruptible: false },
     action('nod', { type: 'menu' }, 19, 240, true),
     action('click', pointer('click'), 23),
     action('hold', pointer('hold'), 25),
@@ -861,6 +947,9 @@ async function runTests(port, baseUrl) {
       const builtinInteractVisible = !document.querySelector('#interact-trigger').hidden;
       const builtinTheme = document.documentElement.dataset.theme;
       const builtinSwitch = document.querySelector('#switch-character').textContent;
+      if (document.querySelector('#submenu-do [data-interact]')?.dataset.interact !== 'headStack') {
+        throw new Error('Head stack should be first in the builtin action submenu');
+      }
 
       // Switch to 0-action external member
       window.__menuMock.state = {
@@ -1011,7 +1100,7 @@ async function main() {
     const results = await runTests(chrome.port, started.baseUrl);
     console.log(`PASS desktop UI (E2/E3): ${results.length} suites passed (${results.join(', ')})`);
   } finally {
-    chrome?.close();
+    await chrome?.close();
     server?.close();
     fs.rmSync(outDir, { recursive: true, force: true });
   }

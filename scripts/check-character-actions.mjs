@@ -28,6 +28,56 @@ const { BUILTIN_YIER_ACTIONS, BUILTIN_BUBU_ACTIONS, BUILTIN_HANDOFFS, BUILTIN_TI
 const { BUILTIN_PACK_ID, BUILTIN_MEMBER_YIER, BUILTIN_MEMBER_BUBU } = builtinCatalogMod;
 const { WARM_DEVICE_THEME, COOL_DEVICE_THEME } = deviceThemeMod;
 
+// Keep all 15 frames of 640 (including blink variations) and all six of 641.
+const stack = await loadTsModule('src/headStackMotion.ts');
+for (const [character, step, count, repeats] of [['一二', 80, 6, 6], ['布布', 90, 15, 2]]) {
+  const at = t => stack.headStackPoseAt(character, t);
+  const start = stack.stackStartMs(character);
+  assert.equal(at(100).peek, 0);
+  assert(at(100).grip > 0);
+  assert.equal(at(500).grip, 1);
+  assert.equal(at(500).peek, 1);
+  const contact = start - 540 - stack.headphoneFlightMs;
+  assert(at(contact).peek === 1 && at(contact).jump === 0);
+  assert.equal(at(contact).swatMs, 0);
+  assert.equal(at(start - 540).swatMs, stack.headphoneFlightMs);
+  assert.equal(stack.headStackExitPoseAt(at(contact - 10), 50).swatMs, -60);
+  assert.equal(stack.headStackExitPoseAt(at(contact + 10), 50).swatMs, 60);
+  assert.equal(at(start - 1).frame, null);
+  assert.equal(at(start - 200).hearts.amount, 0);
+  const arriving = at(start - 80);
+  assert(arriving.hearts.amount > 0 && arriving.hearts.amount < 1);
+  assert.equal(at(start).hearts.amount, 1);
+  for (const from of [arriving, at(start + 2 * step), at(BUILTIN_TIMINGS.headStackDurationMs)]) {
+    const half = stack.headStackExitPoseAt(from, 80).hearts;
+    assert.equal(half.frame, from.hearts.frame);
+    assert(half.amount > 0 && half.amount < from.hearts.amount);
+    assert.equal(stack.headStackExitPoseAt(from, 200).hearts.amount, 0);
+  }
+  assert.equal(start + repeats * count * step, BUILTIN_TIMINGS.headStackDurationMs);
+  for (let i = 0; i < count * repeats; i++) {
+    const t = start + i * step;
+    assert.equal(at(t).frame, i % count);
+    assert.deepEqual(at(t).hearts, { frame: i % count, amount: 1 });
+    assert.equal(at(t + step - 0.01).frame, i % count);
+    assert.equal(stack.headStackNextBeatIn(character, t + 3), step - 3);
+  }
+  const end = at(BUILTIN_TIMINGS.headStackDurationMs);
+  assert.equal(end.frame, count - 1);
+  const grip = stack.headStackExitPoseAt(end, 600);
+  assert.equal(grip.jump, 0);
+  assert.equal(grip.grip, 1);
+  assert.equal(grip.peek, 1);
+  // Let go as soon as the return jump (none, half, or full) and grip release finish.
+  for (const [t, duration] of [[250, 625], [500, 625], [start - 270, 890], [start + 2 * step, 1155],
+    [BUILTIN_TIMINGS.headStackDurationMs, 1155]]) {
+    const from = at(t);
+    assert.deepEqual(stack.headStackExitPoseAt(from, 0), from);
+    assert(stack.headStackExitPoseAt(from, duration - 1).grip > 0);
+    assert.equal(stack.headStackExitPoseAt(from, duration), null);
+  }
+}
+
 function makeMockRuntime(id, members, handoffs = undefined) {
   let disposed = 0;
   return {
@@ -306,18 +356,28 @@ for (let mask = 0; mask < 8; mask++) {
   );
   const host = new CharacterRuntimeHost(builtin, 'yier');
   const reg = new ActionRegistry(builtin, 'yier');
+  function checkRandomHeadStack() {
+    assert.deepEqual(reg.index.menu.filter(m => m.action.interruptible === false).map(m => m.id), ['headStack']);
+    assert.equal(reg.index.random.reduce((s, r) => s + r.weight, 0), 13);
+    assert(reg.index.random.every(entry => entry.chance === 0.5));
+    // Tea and boba occupy the first four slots. Head stack gets the next two.
+    const pick = reg.pickWeightedRandomAction(() => 5 / 13);
+    assert.equal(pick.action.id, 'headStack');
+    assert.equal(pick.weight, 2);
+    assert.equal(pick.cooldownMs, BUILTIN_TIMINGS.shortIdleCooldownMs);
+  }
 
   // Yier exclusivity: makeup YES, nosePick NO
   assert.equal(reg.hasAction('makeup'), true);
   assert.equal(reg.hasAction('nosePick'), false);
   assert.equal(Boolean(reg.findMenuAction('makeup')), true);
   assert.equal(Boolean(reg.findMenuAction('nosePick')), false);
+  assert.deepEqual(reg.menuActions().slice(-5).map(m => m.id), ['headStack', 'cheekRub', 'stretch', 'whistle', 'makeup']);
+  checkRandomHeadStack();
   // Menu-only items must not be in random pool
   assert.equal(Boolean(reg.findMenuAction('noodle')), true);
   assert.equal(Boolean(reg.findMenuAction('drumstick')), true);
   assert.equal(reg.index.random.some((r) => r.action.id === 'noodle' || r.action.id === 'drumstick'), false);
-  // Exact total random weight for yier: tea(2)+boba(2)+cheekRub(2)+stretch(2)+whistle(1)+makeup(2) = 11
-  assert.equal(reg.index.random.reduce((s, r) => s + r.weight, 0), 11);
   // Rest reminder & lifecycle
   assert.equal(reg.restReminderStartAction()?.id, 'cheekRub');
   assert.equal(reg.restReminderAcknowledgeAction()?.id, 'stretch');
@@ -331,11 +391,12 @@ for (let mask = 0; mask < 8; mask++) {
   reg.bind(builtin, 'bubu');
   assert.equal(reg.hasAction('nosePick'), true);
   assert.equal(reg.hasAction('makeup'), false);
-  assert.equal(reg.index.random.reduce((s, r) => s + r.weight, 0), 11);
+  checkRandomHeadStack();
   assert.equal(host.deviceTheme.id, 'cool');
 
   const caps = summarizeMemberCapabilities(builtin.members[1]);
-  assert(caps.menuActions.some((m) => m.id === 'nosePick'));
+  assert.deepEqual(caps.menuActions.slice(-5).map(m => m.id), ['headStack', 'cheekRub', 'stretch', 'whistle', 'nosePick']);
+  assert.equal(reg.findMenuAction('headStack')?.label, '叠叠乐');
   assert(!caps.menuActions.some((m) => m.id === 'makeup'));
   assert(caps.supportedTriggers.includes('pointer'));
 

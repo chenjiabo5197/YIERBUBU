@@ -22,45 +22,16 @@
  *   node scripts/check-vector-pack-runtime.mjs [--browser <path>]
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findBrowserBinary, launchChrome } from './headless-chrome.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-
-function findBrowserBinary(explicitPath) {
-  if (explicitPath && fs.existsSync(explicitPath)) return explicitPath;
-  const home = os.homedir();
-  const pwRoots = [
-    process.env.PLAYWRIGHT_BROWSERS_PATH,
-    path.join(home, '.cache', 'ms-playwright'),
-    path.join(home, 'Library', 'Caches', 'ms-playwright'),
-  ].filter(Boolean);
-  for (const root of pwRoots) {
-    if (!fs.existsSync(root)) continue;
-    const dirs = fs.readdirSync(root).filter((d) => d.startsWith('chromium-'));
-    dirs.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    for (const dir of dirs) {
-      for (const rel of ['chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium']) {
-        const candidate = path.join(root, dir, rel);
-        if (fs.existsSync(candidate)) return candidate;
-      }
-    }
-  }
-  for (const name of ['chromium', 'chromium-browser', 'google-chrome']) {
-    try {
-      const resolved = execFileSync('which', [name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (resolved) return resolved;
-    } catch {
-      // ignore
-    }
-  }
-  throw new Error('No Chromium/Chrome binary found.');
-}
 
 function loadPackFixture(dirName) {
   const dir = path.join(REPO_ROOT, 'tests', 'fixtures', 'character-packs', dirName);
@@ -446,38 +417,11 @@ async function runInHeadlessBrowser(browserBin, html) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yierbubu-c3-chrome-'));
-  const proc = spawn(
-    browserBin,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--no-first-run',
-      '--no-default-browser-check',
-      `--user-data-dir=${userDataDir}`,
-      '--force-device-scale-factor=1',
-      '--window-size=900,800',
-      '--remote-debugging-port=0',
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-
-  let ws = null;
+  let chrome;
+  let ws;
   try {
-    const browserWsUrl = await new Promise((resolve, reject) => {
-      let stderr = '';
-      let done = false;
-      const timer = setTimeout(() => { if (!done) { done = true; reject(new Error(`Timeout:\n${stderr}`)); } }, 15_000);
-      proc.stderr.on('data', (chunk) => {
-        stderr += chunk.toString();
-        const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-        if (m && !done) { done = true; clearTimeout(timer); resolve(m[1]); }
-      });
-    });
-    const listUrl = browserWsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*/, '/json/list');
+    chrome = await launchChrome(browserBin, ['--force-device-scale-factor=1', '--window-size=900,800']);
+    const listUrl = `http://127.0.0.1:${chrome.port}/json/list`;
     const targets = await (await fetch(listUrl)).json();
     const pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl) || targets[0];
     ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
@@ -529,15 +473,14 @@ async function runInHeadlessBrowser(browserBin, html) {
     return JSON.parse(evalRes.result.value);
   } finally {
     if (ws && ws.readyState === WebSocket.OPEN) ws.close();
-    proc.kill('SIGTERM');
+    await chrome?.close();
     await new Promise((r) => server.close(r));
-    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
   }
 }
 
 async function main() {
   const browserArgIdx = process.argv.indexOf('--browser');
-  const browserBin = findBrowserBinary(browserArgIdx >= 0 ? process.argv[browserArgIdx + 1] : process.env.BROWSER_BIN);
+  const browserBin = findBrowserBinary(browserArgIdx >= 0 ? process.argv[browserArgIdx + 1] : undefined);
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yierbubu-c3-'));
   try {

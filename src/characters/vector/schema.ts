@@ -1,3 +1,4 @@
+import { maxTransitionDurationMs } from '../behavior';
 import { isBuiltinPackId, isValidMemberId, isValidPackId } from '../catalog';
 import type {
   ActionRegistration, Behavior, DeviceThemePreset, Handoff, HoldInterval, KeyframePoint, KeyframeTrack,
@@ -33,7 +34,7 @@ const PACK_LIMITS = Object.freeze({
   maxAccessoriesPerMember: 16,
   maxAccessoryVariants: 16,
   maxCustomAnchors: 16,
-  maxTransitionDurationMs: 10_000,
+  maxTransitionDurationMs,
   maxTransitionFrames: 600,
   maxHoldIntervals: 16,
 });
@@ -1662,6 +1663,11 @@ export function validateVectorPack(
             ? validateNonEmptyString(issues, rawAction.label, `${itemField}.label`, 40) ?? undefined
             : undefined;
 
+          const interruptible = rawAction.interruptible;
+          if (interruptible !== undefined && typeof interruptible !== 'boolean') {
+            issues.push({ code: 'ERR_INVALID_TYPE', field: `${itemField}.interruptible`, message: 'interruptible must be a boolean' });
+            continue;
+          }
           if (!Array.isArray(rawAction.triggers) || rawAction.triggers.length === 0) {
             issues.push({ code: 'ERR_INVALID_TRIGGER', field: `${itemField}.triggers`, message: 'Action must define at least 1 trigger' });
             continue;
@@ -1680,7 +1686,7 @@ export function validateVectorPack(
           const hasTime = triggers.some((t) => t.type !== 'pointer');
           const behavior = validateBehavior(issues, rawAction.behavior, targetCtx, hasPointer, hasTime, `${itemField}.behavior`);
           if (triggers.length > 0 && behavior) {
-            actions.push({ id: actionId, label, triggers, behavior });
+            actions.push({ id: actionId, label, interruptible, triggers, behavior });
           }
         }
       }

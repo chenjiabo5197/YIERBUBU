@@ -82,6 +82,8 @@ export type Behavior = PointerBehavior | TimelineBehavior | BuiltinBehavior;
 export interface ActionRegistration {
   readonly id: string;
   readonly label?: string;
+  /** Set to false to finish a finite menu or random action before yielding. */
+  readonly interruptible?: boolean;
   readonly triggers: readonly Trigger[];
   readonly behavior: Behavior;
 }
